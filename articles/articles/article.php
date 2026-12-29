@@ -6,8 +6,21 @@
  * @link       http://www.techjoomla.com
  */
 defined('_JEXEC') or die( 'Restricted access' );
-require_once JPATH_SITE . '/components/com_content/models/articles.php';
-require_once JPATH_SITE . '/components/com_content/models/article.php';
+use Joomla\CMS\Factory;
+use Joomla\CMS\Table\Table;
+use Joomla\CMS\MVC\Model\BaseDatabaseModel;
+use Joomla\CMS\Uri\Uri;
+use Joomla\CMS\Language\Text;
+
+if (JVERSION < '4.0.0')
+{
+	BaseDatabaseModel::addIncludePath(JPATH_SITE . '/components/com_content/models/');			
+}
+else
+{
+	BaseDatabaseModel::addIncludePath(JPATH_SITE . '/components/com_content/src/Model/');			
+	
+}
 
 /**
  * Articles Resource
@@ -37,7 +50,7 @@ class ArticlesApiResourceArticle extends ApiResource
 	 */
 	public function delete()
 	{
-		$this->plugin->setResponse('in delete');
+		$this->plugin->setResponse(Text::_('PLG_API_ARTICLES_IN_DELETE'));
 	}
 
 	/**
@@ -49,7 +62,7 @@ class ArticlesApiResourceArticle extends ApiResource
 	 */
 	public function getArticles()
 	{
-		$app = JFactory::getApplication();
+		$app = Factory::getApplication();
 		$items = array();
 		$article_id = $app->input->get('id', 0, 'INT');
 		$catid = $app->input->get('category_id', 0, 'INT');
@@ -68,7 +81,7 @@ class ArticlesApiResourceArticle extends ApiResource
 
 		$listOrder = $app->input->get('listOrder', 'ASC', 'STRING');
 
-		$art_obj = new ContentModelArticles;
+		$art_obj = BaseDatabaseModel::getInstance('Articles', 'ContentModel');
 
 		$art_obj->setState('list.direction', $listOrder);
 
@@ -120,12 +133,11 @@ class ArticlesApiResourceArticle extends ApiResource
 		}
 
 		$rows = $art_obj->getItems();
-
 		$num_articles = $art_obj->getTotal();
-		$data[] = new stdClass;
-
+		
 		foreach ($rows as $subKey => $subArray)
 		{
+			$data[] = new stdClass;
 			$data[$subKey]->id = $subArray->id;
 			$data[$subKey]->title = $subArray->title;
 			$data[$subKey]->alias = $subArray->alias;
@@ -144,9 +156,9 @@ class ArticlesApiResourceArticle extends ApiResource
 
 				foreach ($images as $key => $value)
 				{
-					if ($value)
+					if ($value)  
 					{
-						$images->$key = JURI::base() . $value;
+						$images->$key = Uri::base() . $value;
 					}
 				}
 
@@ -163,27 +175,23 @@ class ArticlesApiResourceArticle extends ApiResource
 				$data[$subKey]->created_by = array('id' => $subArray->created_by, 'name' => $subArray->author);
 			}
 
-			$data[$subKey]->tags = $subArray->tags;
+			$data[$subKey]->tags = $subArray->tags;		
 		}
-
 		$obj = new stdclass;
 		$result = new stdClass;
 
-		if (count($data) > 0)
+		if ($num_articles > 0)
 		{
 			$result->results = $data;
 			$result->total = $num_articles;
 			$obj->success = true;
 			$obj->data = $result;
-
-			return $obj;
 		}
 		else
 		{
 			$obj->success = false;
-			$obj->message = 'System does not have articles';
-		}
-
+			$obj->message = Text::_('PLG_API_ARTICLES_ARTICLES_NOT_FOUND');
+		}		
 		return $obj;
 	}
 
@@ -210,18 +218,19 @@ class ArticlesApiResourceArticle extends ApiResource
 	{
 		if (version_compare(JVERSION, '3.0', 'lt'))
 		{
-			JTable::addIncludePath(JPATH_PLATFORM . 'joomla/database/table');
+			Table::addIncludePath(JPATH_PLATFORM . 'joomla/database/table');
 		}
 
 		$obj = new stdclass;
 
-		$app = JFactory::getApplication();
+		$app = Factory::getApplication();
+
 		$article_id = $app->input->get('id', 0, 'INT');
 
 		if (empty($app->input->get('title', '', 'STRING')))
 		{
 			$obj->success = false;
-			$obj->message = 'Title is Missing';
+			$obj->message = Text::_('PLG_API_ARTICLES_MISSING_TITLE');
 
 			return $obj;
 		}
@@ -229,7 +238,7 @@ class ArticlesApiResourceArticle extends ApiResource
 		if (empty($app->input->get('introtext', '', 'STRING')))
 		{
 			$obj->success = false;
-			$obj->message = 'Introtext is Missing';
+			$obj->message = Text::_('PLG_API_ARTICLES_MISSING_INTROTEXT');
 
 			return $obj;
 		}
@@ -237,7 +246,7 @@ class ArticlesApiResourceArticle extends ApiResource
 		if (empty($app->input->get('catid', '', 'INT')))
 		{
 			$obj->success = false;
-			$obj->message = 'Category id is Missing';
+			$obj->message = Text::_('PLG_API_ARTICLES_MISSING_CATEGORY');
 
 			return $obj;
 		}
@@ -247,11 +256,11 @@ class ArticlesApiResourceArticle extends ApiResource
 
 		if ($article_id)
 		{
-			$article = JTable::getInstance('Content', 'JTable', array());
+			$article = Table::getInstance('content');
 
 			if (!$article->load($article_id))
 			{
-				ApiError::raiseError(404, JText::_('JGLOBAL_RESOURCE_NOT_FOUND'));
+				ApiError::raiseError(404, Text::_('JGLOBAL_RESOURCE_NOT_FOUND'));
 			}
 
 			$this->checkEditAccess($user, $article, $catid);
@@ -290,7 +299,7 @@ class ArticlesApiResourceArticle extends ApiResource
 		{
 			$this->checkCreateAccess($user, $catid);
 
-			$article = JTable::getInstance('content');
+			$article = Table::getInstance('content');
 			$article->created_by = $user->id;
 			$article->title = $app->input->get('title', '', 'STRING');
 			$article->alias = $app->input->get('alias', '', 'STRING');
@@ -333,7 +342,7 @@ class ArticlesApiResourceArticle extends ApiResource
 		{
 			if ($value)
 			{
-				$images->$key = JURI::base() . $value;
+				$images->$key = Uri::base() . $value;
 			}
 		}
 
@@ -365,7 +374,7 @@ class ArticlesApiResourceArticle extends ApiResource
 
 		if (!$user->authorise('core.edit', $asset) && !($isOwn && $user->authorise('core.edit.own', $asset)))
 		{
-			ApiError::raiseError(403, JText::_('JERROR_ALERTNOAUTHOR'));
+			ApiError::raiseError(403, Text::_('JERROR_ALERTNOAUTHOR'));
 		}
 
 		// Moving an article to another category is the same as creating it there
@@ -387,7 +396,7 @@ class ArticlesApiResourceArticle extends ApiResource
 	 */
 	private function checkCreateAccess($user, $catid)
 	{
-		$category = JTable::getInstance('Category');
+		$category = Table::getInstance('Category');
 
 		if (!$category->load($catid) || $category->extension != 'com_content')
 		{
@@ -396,7 +405,7 @@ class ArticlesApiResourceArticle extends ApiResource
 
 		if (!$user->authorise('core.create', 'com_content.category.' . $catid))
 		{
-			ApiError::raiseError(403, JText::_('JERROR_ALERTNOAUTHOR'));
+			ApiError::raiseError(403, Text::_('JERROR_ALERTNOAUTHOR'));
 		}
 	}
 }

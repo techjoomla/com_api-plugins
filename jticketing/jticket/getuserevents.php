@@ -8,7 +8,11 @@
  */
 
 defined('_JEXEC') or die;
-jimport('joomla.plugin.plugin');
+
+use Joomla\CMS\Component\ComponentHelper;
+use Joomla\CMS\Factory;
+use Joomla\CMS\Language\Text;
+use Joomla\CMS\Uri\Uri;
 
 /**
  * Class for getting user events based on user id
@@ -28,16 +32,16 @@ class JticketApiResourceGetuserevents extends ApiResource
 	 */
 	public function get()
 	{
-		$com_params  = JComponentHelper::getParams('com_jticketing');
+		$com_params  = ComponentHelper::getParams('com_jticketing');
 		$integration = $com_params->get('integration');
-		$input       = JFactory::getApplication()->input;
-		$lang      = JFactory::getLanguage();
+		$input       = Factory::getApplication()->input;
+		$lang      = Factory::getLanguage();
 		$extension = 'com_jticketing';
 		$base_dir  = JPATH_SITE;
 		$lang->load($extension, $base_dir);
 
 		// The JTicketing helpers put this text in their queries as it is
-		$search = JFactory::getDbo()->escape($input->get('search', '', 'STRING'));
+		$search = Factory::getDbo()->escape($input->get('search', '', 'STRING'));
 
 		// Never trust the user id of the request, others can only read their own data
 		$requested = $input->get('userid', 0, 'INT');
@@ -54,7 +58,7 @@ class JticketApiResourceGetuserevents extends ApiResource
 		{
 			$obj = new stdClass;
 			$obj->success = 0;
-			$obj->message = JText::_("COM_JTICKETING_INVALID_USER");
+			$obj->message = Text::_("COM_JTICKETING_INVALID_USER");
 			$this->plugin->setResponse($obj);
 
 			return;
@@ -213,11 +217,11 @@ class JticketApiResourceGetuserevents extends ApiResource
 				{
 					if ($integration == 2)
 					{
-						$objmerged->avatar = JUri::base() . 'media/com_jticketing/images/' . $objmerged->avatar;
+						$objmerged->avatar = Uri::base() . 'media/com_jticketing/images/' . $objmerged->avatar;
 					}
 					else
 					{
-						$objmerged->avatar = JUri::base() . $objmerged->avatar;
+						$objmerged->avatar = Uri::base() . $objmerged->avatar;
 					}
 				}
 				else
@@ -237,7 +241,7 @@ class JticketApiResourceGetuserevents extends ApiResource
 		else
 		{
 			$obj->success = "0";
-			$obj->message = JText::_("COM_JTICKETING_NO_EVENT_DATA_USER");
+			$obj->message = Text::_("COM_JTICKETING_NO_EVENT_DATA_USER");
 		}
 
 		$this->plugin->setResponse($obj);
@@ -255,7 +259,7 @@ class JticketApiResourceGetuserevents extends ApiResource
 		$obj          = new stdClass;
 		$obj->success = 0;
 		$obj->code    = 20;
-		$obj->message = JText::_("COM_JTICKETING_SELECT_GET_METHOD");
+		$obj->message = Text::_("COM_JTICKETING_SELECT_GET_METHOD");
 		$this->plugin->setResponse($obj);
 	}
 
@@ -271,7 +275,7 @@ class JticketApiResourceGetuserevents extends ApiResource
 		$obj          = new stdClass;
 		$obj->success = 0;
 		$obj->code    = 20;
-		$obj->message = JText::_("COM_JTICKETING_SELECT_GET_METHOD");
+		$obj->message = Text::_("COM_JTICKETING_SELECT_GET_METHOD");
 		$this->plugin->setResponse($obj);
 	}
 
@@ -287,7 +291,7 @@ class JticketApiResourceGetuserevents extends ApiResource
 		$obj          = new stdClass;
 		$obj->success = 0;
 		$obj->code    = 20;
-		$obj->message = JText::_("COM_JTICKETING_SELECT_GET_METHOD");
+		$obj->message = Text::_("COM_JTICKETING_SELECT_GET_METHOD");
 		$this->plugin->setResponse($obj);
 	}
 }

@@ -11,9 +11,9 @@
  */
 
 defined('_JEXEC') or die( 'Restricted access' );
+use Joomla\CMS\Factory;
+use Joomla\CMS\Language\Text;
 
-jimport('joomla.plugin.plugin');
-jimport('joomla.html.html');
 
 require_once JPATH_SITE . '/plugins/api/easysocial/libraries/mappingHelper.php';
 require_once JPATH_SITE . '/components/com_easysocial/controllers/videos.php';
@@ -46,7 +46,7 @@ class EasysocialApiResourceTags extends ApiResource
 	 */
 	public function getTags()
 	{
-		$app = JFactory::getApplication();
+		$app = Factory::getApplication();
 		$log_user	=	$this->plugin->get('user')->id;
 
 		// Get the video
@@ -87,7 +87,7 @@ class EasysocialApiResourceTags extends ApiResource
 		// Check for request forgeries
 		// ES::checkToken();
 
-		$app = JFactory::getApplication();
+		$app = Factory::getApplication();
 
 		// Get the user id's.
 		$friends_tags = $app->input->get('friends_tags', null, 'ARRAY');
@@ -102,7 +102,7 @@ class EasysocialApiResourceTags extends ApiResource
 		// People can only be tagged in a video that this user can see
 		if (!$table->id || !$video->isViewable() || !$video->canAddTag())
 		{
-			ApiError::raiseError(403, JText::_('JERROR_ALERTNOAUTHOR'));
+			ApiError::raiseError(403, Text::_('JERROR_ALERTNOAUTHOR'));
 		}
 
 		// Insert the user tags

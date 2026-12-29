@@ -7,17 +7,19 @@
 */
 
 defined('_JEXEC') or die;
+use Joomla\CMS\Factory;
+use Joomla\CMS\Language\Text;
 
-jimport('joomla.plugin.plugin');
 
 
 class AecApiResourceUserlist extends ApiResource
 {
 	public function get()
 	{
-		$limitstart = JRequest::getInt('limitstart',0);
-		$limit = JRequest::getInt('limit',20);	
-        $userid = JRequest::getInt('id',0);	 
+		$input = Factory::getApplication()->input;
+		$limitstart = $input->getInt('limitstart', 0);
+		$limit = $input->getInt('limit', 20);	
+        $userid = $input->getInt('id', 0);	 
 
 		// Only admins can list the subscriptions of all users, others get only their own
 		$user = $this->plugin->get('user');
@@ -28,16 +30,16 @@ class AecApiResourceUserlist extends ApiResource
 
 			if (!$userid)
 			{
-				ApiError::raiseError(403, JText::_('JERROR_ALERTNOAUTHOR'));
+				ApiError::raiseError(403, Text::_('JERROR_ALERTNOAUTHOR'));
 			}
 		}
 
-		$name = JRequest::getVar('name','');			
-		$username = JRequest::getVar('username','');
-		$email = JRequest::getVar('email','');
-		$plan_status = JRequest::getVar('plan_status','');	
-        $ordering = JRequest::getVar('ordering','registerDate');	 
-		$orderingdir = JRequest::getVar('orderingdir','ASC');			
+		$name = $input->getString('name', '');			
+		$username = $input->getString('username', '');
+		$email = $input->getString('email', '');
+		$plan_status = $input->getString('plan_status', '');	
+        $ordering = $input->getString('ordering', 'registerDate');	 
+		$orderingdir = $input->getString('orderingdir', 'ASC');			
 			
 
 		// Only known columns can be used for sorting
@@ -51,7 +53,7 @@ class AecApiResourceUserlist extends ApiResource
 		$ordering = isset($columns[$ordering]) ? $columns[$ordering] : 'b.registerDate';
 		$orderingdir = (strtoupper(trim($orderingdir)) == 'DESC') ? 'DESC' : 'ASC';
 
-		$db = JFactory::getDBO();
+		$db = Factory::getDbo();
 		//total active users		
 		$query = "SELECT count(*) FROM #__acctexp_subscr AS a INNER JOIN #__users AS b ON a.userid = b.id ";
 
@@ -169,7 +171,7 @@ class AecApiResourceUserlist extends ApiResource
 
   /*function qry()
  {
-    $db = &JFactory::getDBO();
+    $db = Factory::getDbo();
     $qry = "SELECT count(*) FROM #__acctexp_subscr AS a INNER JOIN #__users AS b ON a.userid = b.id WHERE ((a.status = 'Active' || a.status = 'Trial'))";
     $db->setQuery( $query );
 	$total = $db->loadResult(); 

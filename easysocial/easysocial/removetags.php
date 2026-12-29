@@ -10,9 +10,9 @@
  * and the com_api extension by Brian Edgerton (http://www.edgewebworks.com)
  */
 defined('_JEXEC') or die( 'Restricted access' );
+use Joomla\CMS\Language\Text;
+use Joomla\CMS\Factory;
 
-jimport('joomla.plugin.plugin');
-jimport('joomla.html.html');
 
 require_once JPATH_SITE . '/plugins/api/easysocial/libraries/mappingHelper.php';
 require_once JPATH_SITE . '/components/com_easysocial/controllers/videos.php';
@@ -33,7 +33,7 @@ class EasysocialApiResourceRemoveTags extends ApiResource
 	public function get()
 	{
 		$this->plugin->err_code = 405;
-		$this->plugin->err_message = JText::_('PLG_API_EASYSOCIAL_USE_POST_METHOD_MESSAGE');
+		$this->plugin->err_message = Text::_('PLG_API_EASYSOCIAL_USE_POST_METHOD_MESSAGE');
 		$this->plugin->setApiResponse(null);
 	}
 
@@ -46,7 +46,7 @@ class EasysocialApiResourceRemoveTags extends ApiResource
 	 */
 	public function post()
 	{
-		$app	=	JFactory::getApplication();
+		$app	=	Factory::getApplication();
 
 		// Get the tag id
 		$id		=	$app->input->get('friends_tagsid', 0, 'int');
@@ -64,7 +64,7 @@ class EasysocialApiResourceRemoveTags extends ApiResource
 		// Only the video owner, the tagged user, the one who added the tag and the site admins can delete it
 		if (!$tag->id || !$table->id || $tag->target_type != SOCIAL_TYPE_VIDEO || !$video->canRemoveTag($tag))
 		{
-			ApiError::raiseError(403, JText::_('COM_EASYSOCIAL_VIDEOS_NOT_ALLOWED_TO_REMOVE_TAGS'));
+			ApiError::raiseError(403, Text::_('COM_EASYSOCIAL_VIDEOS_NOT_ALLOWED_TO_REMOVE_TAGS'));
 		}
 
 		// Delete the tag

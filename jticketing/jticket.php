@@ -7,7 +7,9 @@
  * @license    GNU General Public License version 2 or later.
  */
 defined('_JEXEC') or die( 'Restricted access');
-jimport('joomla.plugin.plugin');
+
+use Joomla\CMS\Plugin\PluginHelper;
+use Joomla\Registry\Registry;
 
 /**
  * Base Class for api plugin
@@ -87,14 +89,14 @@ class PlgAPIJticket extends ApiPlugin
 			return true;
 		}
 
-		$plugin = JPluginHelper::getPlugin('api', 'jticket');
+		$plugin = PluginHelper::getPlugin('api', 'jticket');
 
 		if (empty($plugin->params))
 		{
 			return false;
 		}
 
-		$params  = new JRegistry($plugin->params);
+		$params  = new Registry($plugin->params);
 		$allowed = array_map('intval', (array) $params->get('users_allow_access_app'));
 
 		return in_array((int) $user->id, $allowed, true);

@@ -8,7 +8,11 @@
  */
 
 defined('_JEXEC') or die;
-jimport('joomla.plugin.plugin');
+
+use Joomla\CMS\Component\ComponentHelper;
+use Joomla\CMS\Factory;
+use Joomla\CMS\Language\Text;
+
 require_once JPATH_ADMINISTRATOR.'/components/com_jticketing/models/mypayouts.php';
 
 /**
@@ -30,10 +34,10 @@ class JticketApiResourceGetPayouts extends ApiResource
 	public function get()
 	{
 		
-		$com_params  = JComponentHelper::getParams('com_jticketing');
+		$com_params  = ComponentHelper::getParams('com_jticketing');
 		$integration = $com_params->get('integration');
-		$input       = JFactory::getApplication()->input;
-		$lang      = JFactory::getLanguage();
+		$input       = Factory::getApplication()->input;
+		$lang      = Factory::getLanguage();
 		$extension = 'com_jticketing';
 		$base_dir  = JPATH_SITE;
 		$lang->load($extension, $base_dir);
@@ -47,13 +51,13 @@ class JticketApiResourceGetPayouts extends ApiResource
 		$showAll   = $this->plugin->canAccessAllEvents() && (!$requested || $requested == $this->plugin->get('user')->id);
 
 		// The JTicketing helpers put this text in their queries as it is
-		$search = JFactory::getDbo()->escape($input->get('search', '', 'STRING'));
+		$search = Factory::getDbo()->escape($input->get('search', '', 'STRING'));
 		
 		if (empty($userid))
 		{
 			$obj = new stdClass;
 			$obj->success = 0;
-			$obj->message = JText::_("COM_JTICKETING_INVALID_USER");
+			$obj->message = Text::_("COM_JTICKETING_INVALID_USER");
 			$this->plugin->setResponse($obj);
 
 			return;
@@ -70,7 +74,7 @@ class JticketApiResourceGetPayouts extends ApiResource
 			$eventdatapaid        = $jticketingmainhelper->getMypayoutData($userid,$search);																				
 		}
 				
-		$db = JFactory::getDBO();
+		$db = Factory::getDbo();
 		$db->setQuery($eventdatapaid);
 		$obj_merged = $db->loadObjectlist();	
 
@@ -83,7 +87,7 @@ class JticketApiResourceGetPayouts extends ApiResource
 		else
 		{
 			$obj->success = "0";
-			$obj->message = JText::_("COM_JTICKETING_NO_EVENT_DATA_USER");
+			$obj->message = Text::_("COM_JTICKETING_NO_EVENT_DATA_USER");
 		}
 
 		$this->plugin->setResponse($obj);
@@ -101,7 +105,7 @@ class JticketApiResourceGetPayouts extends ApiResource
 		$obj          = new stdClass;
 		$obj->success = 0;
 		$obj->code    = 20;
-		$obj->message = JText::_("COM_JTICKETING_SELECT_GET_METHOD");
+		$obj->message = Text::_("COM_JTICKETING_SELECT_GET_METHOD");
 		$this->plugin->setResponse($obj);
 	}
 
@@ -117,7 +121,7 @@ class JticketApiResourceGetPayouts extends ApiResource
 		$obj          = new stdClass;
 		$obj->success = 0;
 		$obj->code    = 20;
-		$obj->message = JText::_("COM_JTICKETING_SELECT_GET_METHOD");
+		$obj->message = Text::_("COM_JTICKETING_SELECT_GET_METHOD");
 		$this->plugin->setResponse($obj);
 	}
 
@@ -133,7 +137,7 @@ class JticketApiResourceGetPayouts extends ApiResource
 		$obj          = new stdClass;
 		$obj->success = 0;
 		$obj->code    = 20;
-		$obj->message = JText::_("COM_JTICKETING_SELECT_GET_METHOD");
+		$obj->message = Text::_("COM_JTICKETING_SELECT_GET_METHOD");
 		$this->plugin->setResponse($obj);
 	}
 }

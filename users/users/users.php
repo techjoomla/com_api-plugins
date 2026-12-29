@@ -9,21 +9,29 @@
 // No direct access.
 defined('_JEXEC') or die;
 
-jimport('joomla.user.user');
-jimport('joomla.plugin.plugin');
-jimport('joomla.user.helper');
-jimport('joomla.application.component.helper');
-jimport('joomla.application.component.model');
-jimport('joomla.database.table.user');
+use Joomla\CMS\Factory;
+use Joomla\CMS\User\User;
+use Joomla\CMS\Language\Text;
+use Joomla\CMS\Component\ComponentHelper;
+use Joomla\CMS\Filesystem\File;
+use Joomla\CMS\Uri\Uri;
+use Joomla\CMS\Form\Form;
+use Joomla\CMS\User\UserHelper;
+use Joomla\CMS\Access\Access;
 
 // Load com_users language file
-$language = JFactory::getLanguage();
+$language = Factory::getLanguage();
 $language->load('com_users');
 $language->load('com_users', JPATH_SITE, 'en-GB', true);
 $language->load('com_users', JPATH_ADMINISTRATOR, 'en-GB', true);
 jimport('joomla.filesystem.file');
 jimport('joomla.filesystem.folder');
-require_once JPATH_ROOT . '/administrator/components/com_users/models/users.php';
+
+// Joomla 4 and later load the com_users models from their namespace
+if (version_compare(JVERSION, '4.0', '<'))
+{
+	require_once JPATH_ROOT . '/administrator/components/com_users/models/users.php';
+}
 
 /**
  * User Api.
@@ -44,7 +52,7 @@ class UsersApiResourceUsers extends ApiResource
 	{
 		$caller = $this->plugin->get('user');
 
-		return (is_object($caller) && !empty($caller->id)) ? $caller : new JUser;
+		return (is_object($caller) && !empty($caller->id)) ? $caller : new User;
 	}
 
 	/**
@@ -92,7 +100,7 @@ class UsersApiResourceUsers extends ApiResource
 		}
 
 		// Only a Super User may change another Super User
-		return $caller->authorise('core.admin') || !JAccess::check((int) $userId, 'core.admin');
+		return $caller->authorise('core.admin') || !Access::check((int) $userId, 'core.admin');
 	}
 
 	/**
@@ -111,7 +119,7 @@ class UsersApiResourceUsers extends ApiResource
 
 		if (!empty($data['username']) && is_string($data['username']))
 		{
-			return (int) JUserHelper::getUserId($data['username']);
+			return (int) UserHelper::getUserId($data['username']);
 		}
 
 		return 0;
@@ -129,13 +137,13 @@ class UsersApiResourceUsers extends ApiResource
 		$eobj->id     = 0;
 
 		// Get values passed in the url
-		$data = JFactory::getApplication()->input->getArray(array());
+		$data = Factory::getApplication()->input->getArray(array());
 
 		// Not given username or user_id to delete the user
 		if (!isset($data['username']) && !isset($data['user_id']))
 		{
 			$eobj->code    = '400';
-			$eobj->message = JText::_('PLG_API_USERS_REQUIRED_DATA_EMPTY_MESSAGE');
+			$eobj->message = Text::_('PLG_API_USERS_REQUIRED_DATA_EMPTY_MESSAGE');
 			$this->plugin->setResponse($eobj);
 
 			return;
@@ -145,15 +153,15 @@ class UsersApiResourceUsers extends ApiResource
 
 		if (!$this->canChangeUser($userId, 'core.delete'))
 		{
-			ApiError::raiseError(403, JText::_('JERROR_ALERTNOAUTHOR'));
+			ApiError::raiseError(403, Text::_('JERROR_ALERTNOAUTHOR'));
 		}
 
-		$user = $userId ? JUser::getInstance($userId) : new JUser;
+		$user = $userId ? User::getInstance($userId) : new User;
 
 		// Joomla does not allow Super Users to delete their own account
 		if ($user->id && $user->id == $this->getCaller()->id && $user->authorise('core.admin'))
 		{
-			ApiError::raiseError(403, JText::_('JERROR_ALERTNOAUTHOR'));
+			ApiError::raiseError(403, Text::_('JERROR_ALERTNOAUTHOR'));
 		}
 
 		if ($user->id && $user->delete())
@@ -161,12 +169,12 @@ class UsersApiResourceUsers extends ApiResource
 			$eobj->status  = true;
 			$eobj->id      = $userId;
 			$eobj->code    = '200';
-			$eobj->message = JText::_('COM_USERS_USERS_N_ITEMS_DELETED_1');
+			$eobj->message = Text::_('COM_USERS_USERS_N_ITEMS_DELETED_1');
 		}
 		else
 		{
 			$eobj->code    = '400';
-			$eobj->message = JText::_('COM_USERS_USER_NOT_FOUND');
+			$eobj->message = Text::_('COM_USERS_USER_NOT_FOUND');
 		}
 
 		$this->plugin->setResponse($eobj);
@@ -184,13 +192,13 @@ class UsersApiResourceUsers extends ApiResource
 		$eobj->id     = 0;
 
 		// Get values passed in the url
-		$data = JFactory::getApplication()->input->getArray(array());
+		$data = Factory::getApplication()->input->getArray(array());
 
 		// Not given username or user_id to edit the details of user
 		if (!isset($data['username']) && !isset($data['user_id']))
 		{
 			$eobj->code    = '400';
-			$eobj->message = JText::_('PLG_API_USERS_REQUIRED_DATA_EMPTY_MESSAGE');
+			$eobj->message = Text::_('PLG_API_USERS_REQUIRED_DATA_EMPTY_MESSAGE');
 			$this->plugin->setResponse($eobj);
 
 			return;
@@ -200,16 +208,16 @@ class UsersApiResourceUsers extends ApiResource
 
 		if (!$this->canChangeUser($userId, 'core.edit'))
 		{
-			ApiError::raiseError(403, JText::_('JERROR_ALERTNOAUTHOR'));
+			ApiError::raiseError(403, Text::_('JERROR_ALERTNOAUTHOR'));
 		}
 
-		$user = $userId ? JFactory::getUser($userId) : new JUser;
+		$user = $userId ? Factory::getUser($userId) : new User;
 
 		// Given username or user_id not exist
 		if (!$user->id)
 		{
 			$eobj->code    = '400';
-			$eobj->message = JText::_('COM_USERS_USER_NOT_FOUND');
+			$eobj->message = Text::_('COM_USERS_USER_NOT_FOUND');
 			$this->plugin->setResponse($eobj);
 
 			return;
@@ -238,7 +246,7 @@ class UsersApiResourceUsers extends ApiResource
 		$eobj->status  = true;
 		$eobj->id      = $userId;
 		$eobj->code    = '200';
-		$eobj->message = JText::_('PLG_API_USERS_ACCOUNT_EDITED_SUCCESSFULLY_MESSAGE');
+		$eobj->message = Text::_('PLG_API_USERS_ACCOUNT_EDITED_SUCCESSFULLY_MESSAGE');
 		$this->plugin->setResponse($eobj);
 	}
 
@@ -255,7 +263,7 @@ class UsersApiResourceUsers extends ApiResource
 		$isSelf = $caller->id == $user->id;
 		$fields = array('name', 'email', 'password', 'password2');
 
-		if ($this->canManageUsers('core.edit') || JComponentHelper::getParams('com_users')->get('change_login_name'))
+		if ($this->canManageUsers('core.edit') || ComponentHelper::getParams('com_users')->get('change_login_name'))
 		{
 			$fields[] = 'username';
 		}
@@ -281,7 +289,7 @@ class UsersApiResourceUsers extends ApiResource
 	 */
 	public function post()
 	{
-		$app  = JFactory::getApplication();
+		$app  = Factory::getApplication();
 		$data = array();
 
 		$data['username']   = $app->input->get('username', '', 'STRING');
@@ -297,29 +305,29 @@ class UsersApiResourceUsers extends ApiResource
 
 		if ($data['username'] == '' || $data['password'] == '' || $data['name'] == '' || $data['email'] == '')
 		{
-			$eobj->message = JText::_('PLG_API_USERS_REQUIRED_DATA_EMPTY_MESSAGE');
+			$eobj->message = Text::_('PLG_API_USERS_REQUIRED_DATA_EMPTY_MESSAGE');
 			$this->plugin->setResponse($eobj);
 
 			return;
 		}
 
-		$message = JText::_('PLG_API_USERS_ACCOUNT_CREATED_SUCCESSFULLY_MESSAGE');
+		$message = Text::_('PLG_API_USERS_ACCOUNT_CREATED_SUCCESSFULLY_MESSAGE');
 
 		if ($this->canManageUsers('core.create'))
 		{
 			// A user manager creates the account. The name "enabled" is kept for existing apps, but 1 means blocked.
 			$error = $this->createUser($data, $app->input->get('enabled', 1, 'INT'));
 		}
-		elseif (JComponentHelper::getParams('com_users')->get('allowUserRegistration'))
+		elseif (ComponentHelper::getParams('com_users')->get('allowUserRegistration'))
 		{
 			$error = $this->registerUser($data, $message);
 		}
 		else
 		{
-			$error = JText::_('PLG_API_USERS_REGISTRATION_DISABLED_MESSAGE');
+			$error = Text::_('PLG_API_USERS_REGISTRATION_DISABLED_MESSAGE');
 		}
 
-		$userId = $error ? 0 : (int) JUserHelper::getUserId($data['username']);
+		$userId = $error ? 0 : (int) UserHelper::getUserId($data['username']);
 
 		if (!$userId)
 		{
@@ -348,7 +356,7 @@ class UsersApiResourceUsers extends ApiResource
 	 */
 	protected function createUser($data, $block)
 	{
-		$user   = new JUser;
+		$user   = new User;
 		$values = array(
 			'username'  => $data['username'],
 			'name'      => $data['name'],
@@ -356,7 +364,7 @@ class UsersApiResourceUsers extends ApiResource
 			'password'  => $data['password'],
 			'password2' => $data['password'],
 			'block'     => $block ? 1 : 0,
-			'groups'    => array(JComponentHelper::getParams('com_users')->get('new_usertype', 2))
+			'groups'    => array(ComponentHelper::getParams('com_users')->get('new_usertype', 2))
 		);
 
 		return ($user->bind($values) && $user->save()) ? '' : $user->getError();
@@ -374,16 +382,27 @@ class UsersApiResourceUsers extends ApiResource
 	 */
 	protected function registerUser($data, &$message)
 	{
-		if (JUserHelper::getUserId($data['username']))
+		if (UserHelper::getUserId($data['username']))
 		{
-			return JText::_('COM_USERS_REGISTER_USERNAME_MESSAGE');
+			return Text::_('COM_USERS_REGISTER_USERNAME_MESSAGE');
 		}
 
-		require_once JPATH_SITE . '/components/com_users/models/registration.php';
-		JForm::addFormPath(JPATH_SITE . '/components/com_users/models/forms');
-		JForm::addFieldPath(JPATH_SITE . '/components/com_users/models/fields');
+		if (version_compare(JVERSION, '4.0', '<'))
+		{
+			require_once JPATH_SITE . '/components/com_users/models/registration.php';
+			Form::addFormPath(JPATH_SITE . '/components/com_users/models/forms');
+			Form::addFieldPath(JPATH_SITE . '/components/com_users/models/fields');
 
-		$model  = new UsersModelRegistration;
+			$model = new UsersModelRegistration;
+		}
+		else
+		{
+			Form::addFormPath(JPATH_SITE . '/components/com_users/forms');
+
+			$model = Factory::getApplication()->bootComponent('com_users')->getMVCFactory()
+				->createModel('Registration', 'Site', array('ignore_request' => true));
+		}
+
 		$result = $model->register(
 			array(
 				'username'  => $data['username'],
@@ -397,9 +416,9 @@ class UsersApiResourceUsers extends ApiResource
 		{
 			$error = $model->getError();
 
-			if (!JUserHelper::getUserId($data['username']))
+			if (!UserHelper::getUserId($data['username']))
 			{
-				return $error ? $error : JText::_('PLG_API_USERS_BAD_REQUEST_MESSAGE');
+				return $error ? $error : Text::_('PLG_API_USERS_BAD_REQUEST_MESSAGE');
 			}
 
 			// The account exists, but Joomla could not send the email
@@ -407,11 +426,11 @@ class UsersApiResourceUsers extends ApiResource
 		}
 		elseif ($result === 'useractivate')
 		{
-			$message = JText::_('COM_USERS_REGISTRATION_COMPLETE_ACTIVATE');
+			$message = Text::_('COM_USERS_REGISTRATION_COMPLETE_ACTIVATE');
 		}
 		elseif ($result === 'adminactivate')
 		{
-			$message = JText::_('COM_USERS_REGISTRATION_COMPLETE_VERIFY');
+			$message = Text::_('COM_USERS_REGISTRATION_COMPLETE_VERIFY');
 		}
 
 		return '';
@@ -429,7 +448,7 @@ class UsersApiResourceUsers extends ApiResource
 	{
 		$foundry = JPATH_ADMINISTRATOR . '/components/com_easysocial/includes/foundry.php';
 
-		if (!JFile::exists($foundry) || !JComponentHelper::isEnabled('com_easysocial', true))
+		if (!File::exists($foundry) || !ComponentHelper::isEnabled('com_easysocial', true))
 		{
 			return;
 		}
@@ -451,7 +470,7 @@ class UsersApiResourceUsers extends ApiResource
 
 		// Assign badge for the person.
 		$badge = FD::badges();
-		$badge->log('com_easysocial', 'registration.create', $userId, JText::_('COM_EASYSOCIAL_REGISTRATION_BADGE_REGISTERED'));
+		$badge->log('com_easysocial', 'registration.create', $userId, Text::_('COM_EASYSOCIAL_REGISTRATION_BADGE_REGISTERED'));
 	}
 
 	/**
@@ -461,16 +480,16 @@ class UsersApiResourceUsers extends ApiResource
 	 */
 	public function get()
 	{
-		$id = JFactory::getApplication()->input->get('id');
+		$id = Factory::getApplication()->input->get('id');
 
 		// If we have an id try to fetch the user
 		if ($id)
 		{
-			$user = JUser::getInstance($id);
+			$user = User::getInstance($id);
 
 			if (!$user->id)
 			{
-				$this->plugin->setResponse($this->getErrorResponse(404, JText::_('PLG_API_USERS_USER_NOT_FOUND_MESSAGE')));
+				$this->plugin->setResponse($this->getErrorResponse(404, Text::_('PLG_API_USERS_USER_NOT_FOUND_MESSAGE')));
 
 				return;
 			}
@@ -483,10 +502,18 @@ class UsersApiResourceUsers extends ApiResource
 		// Only user managers may see the list of all users
 		if (!$this->canManageUsers())
 		{
-			ApiError::raiseError(403, JText::_('JERROR_ALERTNOAUTHOR'));
+			ApiError::raiseError(403, Text::_('JERROR_ALERTNOAUTHOR'));
 		}
 
-		$model = new UsersModelUsers;
+		if (version_compare(JVERSION, '4.0', '<'))
+		{
+			$model = new UsersModelUsers;
+		}
+		else
+		{
+			$model = Factory::getApplication()->bootComponent('com_users')->getMVCFactory()->createModel('Users', 'Administrator');
+		}
+
 		$users = $model->getItems();
 		$users = is_array($users) ? $users : array();
 
@@ -537,9 +564,9 @@ class UsersApiResourceUsers extends ApiResource
 	{
 		$obj = new stdClass();
 
-		if (JComponentHelper::isEnabled('com_easysocial', true))
+		if (ComponentHelper::isEnabled('com_easysocial', true))
 		{
-			$app    = JFactory::getApplication();
+			$app    = Factory::getApplication();
 
 			$epost = $app->input->get('fields', '', 'ARRAY');
 
@@ -621,19 +648,19 @@ class UsersApiResourceUsers extends ApiResource
 			if($sval)
 			{
 				$obj->success = 1;
-				$obj->message = JText::_('PLG_API_USERS_PROFILE_CREATED_SUCCESSFULLY_MESSAGE');
+				$obj->message = Text::_('PLG_API_USERS_PROFILE_CREATED_SUCCESSFULLY_MESSAGE');
 			}
 			else
 			{
 				$obj->success = 0;
-				$obj->message = JText::_( 'PLG_API_USERS_UNABLE_CREATE_PROFILE_MESSAGE' );
+				$obj->message = Text::_( 'PLG_API_USERS_UNABLE_CREATE_PROFILE_MESSAGE' );
 			}
 
 		}
 		else
 		{
 			$obj->success = 0;
-			$obj->message = JText::_( 'PLG_API_USERS_EASYSOCIAL_NOT_INSTALL_MESSAGE');
+			$obj->message = Text::_( 'PLG_API_USERS_EASYSOCIAL_NOT_INSTALL_MESSAGE');
 		}
 
 		return $obj;
@@ -644,7 +671,7 @@ class UsersApiResourceUsers extends ApiResource
 	public function create_field_arr($fields,$post)
 	{
 		$fld_data = array();
-		$app = JFactory::getApplication();
+		$app = Factory::getApplication();
 
 		require_once JPATH_SITE.'/plugins/api/easysocial/libraries/uploadHelper.php';
 		//for upload photo

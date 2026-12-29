@@ -10,10 +10,21 @@
 
 // No direct access.
 defined('_JEXEC') or die('Restricted access');
+use Joomla\CMS\MVC\Model\BaseDatabaseModel;
+use Joomla\CMS\Factory; 
+use Joomla\CMS\Table\Table;
+use Joomla\CMS\Filter\InputFilter; 
+use Joomla\CMS\Language\Text;
 
-// Load category list model from admin
-JLoader::register('CategoriesModelCategories', JPATH_ROOT . '/administrator/components/com_categories/models/categories.php');
-
+if (JVERSION < '4.0.0')
+{
+	Table::addIncludePath(JPATH_ROOT . '/administrator/components/com_categories/tables');
+	BaseDatabaseModel::addIncludePath(JPATH_ADMINISTRATOR . '/components/com_categories/models/');		
+}
+else
+{
+	BaseDatabaseModel::addIncludePath(JPATH_ADMINISTRATOR . '/components/com_categories/src/Model/');			
+}
 /**
  * Categories API resource class
  *
@@ -41,12 +52,11 @@ class CategoriesApiResourceCategories extends ApiResource
 	 */
 	public function getCategoriesList()
 	{
-		// Get an instance of the generic articles model
-		$model = JModelLegacy::getInstance('Categories', 'CategoriesModel', array('ignore_request' => true));
-
 		// Set application parameters in model
-		$app   = JFactory::getApplication();
+		$app   = Factory::getApplication();
 		$input = $app->input;
+		
+		$model = BaseDatabaseModel::getInstance('Categories', 'CategoriesModel');
 
 		// Get inputs params
 		$limit      = $input->get->get('limit', 20, 'int');
@@ -55,7 +65,7 @@ class CategoriesApiResourceCategories extends ApiResource
 
 		// Get filters
 		$filters      = $input->get->get('filters', '', 'array');
-		$jInputFilter = JFilterInput::getInstance();
+		$jInputFilter = InputFilter::getInstance();
 
 		// Cleanup and set default values
 		$access    = isset($filters['access'])   ? $jInputFilter->clean($filters['access'], 'cmd') : '';
@@ -80,6 +90,20 @@ class CategoriesApiResourceCategories extends ApiResource
 		$model->setState('filter.component', $parts[0]);
 		$model->setState('filter.section', (count($parts) > 1) ? $parts[1] : null);
 
-		return $model->getItems();
+		$rows = $model->getItems();
+		$obj = new stdclass;
+		if (count($rows) > 0)
+		{			
+			$obj->success = true;
+			$obj->data = $rows;
+
+			return $obj;
+		}
+		else
+		{
+			$obj->success = false;
+			$obj->message = Text::_('PLG_API_CATEGORIES_CATEGORIES_NOT_FOUND');
+		}
+		return $obj;
 	}
 }

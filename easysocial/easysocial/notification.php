@@ -88,6 +88,34 @@ class EasysocialApiResourceNotification extends ApiResource
 	}
 
 	/**
+	 * Load the friend request between the two users of this request, only when the logged in user may act on it
+	 *
+	 * @param   integer  $user    user id
+	 * @param   integer  $target  target user id
+	 * @param   string   $column  actor_id when only the sender may act, target_id when only the receiver may act
+	 *
+	 * @return  void
+	 *
+	 * @since 1.0
+	 */
+	private function checkFriendRequest($user, $target, $column)
+	{
+		$my     = (int) $this->plugin->get('user')->id;
+		$friend = FD::table('Friend');
+
+		if (!$my || ($user != $my && $target != $my))
+		{
+			ApiError::raiseError(403, JText::_('JERROR_ALERTNOAUTHOR'));
+		}
+
+		// When there is no request between them, the calling method gives its own message
+		if ($friend->loadByUser($user, $target) && $friend->$column != $my)
+		{
+			ApiError::raiseError(403, JText::_('JERROR_ALERTNOAUTHOR'));
+		}
+	}
+
+	/**
 	 * Method cancel friend request
 	 *
 	 * @return  mixed
@@ -103,12 +131,16 @@ class EasysocialApiResourceNotification extends ApiResource
 		$user	=	$app->input->get('user_id', 0, 'INT');
 		$target	=	$app->input->get('target_id', 0, 'INT');
 
+		// Only the user who sent the request can cancel it
+		$this->checkFriendRequest($user, $target, 'actor_id');
+
 		// Loading friend model for getting id
 		$friendmodel	=	FD::model('Friends');
 		$state			=	SOCIAL_FRIENDS_STATE_FRIENDS;
 		$status			=	$friendmodel->isFriends($user, $target, $state);
 
 		$res = new stdClass;
+		$res->result = new stdClass;
 
 		if (!$status)
 		{
@@ -144,6 +176,9 @@ class EasysocialApiResourceNotification extends ApiResource
 		$target	=	$app->input->get('target_id', 0, 'INT');
 		$friend	=	FD::table('Friend');
 
+		// Only the user who received the request can reject it
+		$this->checkFriendRequest($user, $target, 'target_id');
+
 		// Loading friend model for getting id.
 		$friendmodel	=	FD::model('Friends');
 		$state			=	SOCIAL_FRIENDS_STATE_FRIENDS;
@@ -151,6 +186,7 @@ class EasysocialApiResourceNotification extends ApiResource
 		$addstate		=	$friend->loadByUser($user, $target);
 
 		$res = new stdClass;
+		$res->result = new stdClass;
 
 		if (!$addstate)
 		{
@@ -190,12 +226,16 @@ class EasysocialApiResourceNotification extends ApiResource
 		$target			=	$app->input->get('target_id', 0, 'INT');
 		$friend			=	FD::table('Friend');
 
+		// Only the user who received the request can accept it
+		$this->checkFriendRequest($user, $target, 'target_id');
+
 		$state			=	SOCIAL_FRIENDS_STATE_FRIENDS;
 		$friendmodel	=	FD::model('Friends');
 		$status			=	$friendmodel->isFriends($user, $target, $state);
 		$addstate		=	$friend->loadByUser($user, $target);
 
 		$res			=	new stdClass;
+		$res->result	=	new stdClass;
 
 		if (!$addstate)
 		{
@@ -229,8 +269,8 @@ class EasysocialApiResourceNotification extends ApiResource
 	 */
 	public function get_data()
 	{
-		$app						=	JFactory::getApplication();
-		$uid						=	$app->input->get('uid', 0, 'INT');
+		// Messages and notifications are private, so always use the logged in user
+		$uid						=	(int) $this->plugin->get('user')->id;
 		$data						=	array();
 		$data['messagecount']		=	$this->get_message_count($uid);
 		$data['message']			=	$this->get_messages($uid);

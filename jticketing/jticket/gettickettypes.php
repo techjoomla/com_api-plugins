@@ -34,7 +34,9 @@ class JticketApiResourceGettickettypes extends ApiResource
 		$input     = JFactory::getApplication()->input;
 		$lang->load($extension, $base_dir);
 		$eventid = $input->get('eventid', '0', 'INT');
-		$search = $input->get('search', '', 'STRING');
+
+		// The JTicketing helpers put this text in their queries as it is
+		$search = JFactory::getDbo()->escape($input->get('search', '', 'STRING'));
 
 		if (empty($eventid))
 		{

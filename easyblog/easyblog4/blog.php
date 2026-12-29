@@ -30,6 +30,55 @@ class EasyblogApiResourceBlog extends ApiResource
 	public function __construct( &$ubject, $config = array()) {
 		parent::__construct( $ubject, $config = array() );
 	}
+
+	/**
+	 * Can the logged in user do this with the given post?
+	 *
+	 * @param   integer  $owner  user id of the author of the post, 0 for a new post
+	 * @param   string   $rule   EasyBlog permission needed for the own posts, add_entry or delete_entry
+	 *
+	 * @return  boolean
+	 */
+	private function isAllowed($owner, $rule)
+	{
+		$user = $this->plugin->get('user');
+
+		if (empty($user->id))
+		{
+			return false;
+		}
+
+		$rules = EasyBlogACLHelper::getRuleSet()->rules;
+
+		// Admins and moderators can manage the posts of everybody
+		if ($user->authorise('core.admin') || !empty($rules->moderate_entry))
+		{
+			return true;
+		}
+
+		return !empty($rules->$rule) && (!$owner || $owner == $user->id);
+	}
+
+	/**
+	 * Users who are not allowed to publish can only save the post for approval
+	 *
+	 * @param   integer  $published  state asked by the user
+	 *
+	 * @return  integer
+	 */
+	private function getAllowedState($published)
+	{
+		$rules = EasyBlogACLHelper::getRuleSet()->rules;
+
+		// 0 = unpublished, 3 = draft, 4 = waiting for approval, everything else gets visible on the site
+		if (in_array((int) $published, array(0, 3, 4)) || !empty($rules->publish_entry) || $this->plugin->get('user')->authorise('core.admin'))
+		{
+			return (int) $published;
+		}
+
+		return defined('POST_ID_PENDING') ? POST_ID_PENDING : 0;
+	}
+
 	public function delete()
 	{
 	$this->plugin->setResponse($this->delete_blog());
@@ -43,19 +92,38 @@ class EasyblogApiResourceBlog extends ApiResource
 		$createTag = array();
 		$res = new stdClass;
 	
+		// When a post is edited, check its real author
+		$id    = isset($post['id']) ? (int) $post['id'] : 0;
+		$owner = $log_user;
+
+		if ($id)
+		{
+			$blog->load($id);
+			$owner = (int) $blog->created_by;
+		}
+
+		if (($id && !$blog->id) || !$this->isAllowed($id ? $owner : 0, 'add_entry'))
+		{
+			ApiError::raiseError(403, JText::_('JERROR_ALERTNOAUTHOR'));
+		}
+
+		// The post is already loaded, do not let the request point to another one
+		unset($post['id']);
+
 		//code for upload
 		$blog->bind($post,true);
 
 		$blog->permalink = str_replace('+','-',$blog->title);
 		//for publish unpublish blog.
-		$blog->published = $post['published'];
+		$blog->published = $this->getAllowedState($post['published']);
 		//create tags for blog
 		$createTag = $post['tags'];
 		
 		//$blog->write_content = 1;
 		//$blog->write_content_hidden = 1;
 		
-		$blog->created_by = $log_user;
+		// The author does not change when an admin edits the post
+		$blog->created_by = $owner;
 
 		$blog->created = date("Y-m-d h:i:s");
 		$blog->publish_up = date("Y-m-d h:i:s");
@@ -64,7 +132,6 @@ class EasyblogApiResourceBlog extends ApiResource
 		//get date from app
 		//$blog->publish_up = EasyBlogHelper::getDate();
 		
-		$blog->created_by = $this->plugin->getUser()->id;
 
 			if (!$blog->store()) {
 				$this->plugin->setResponse( $this->getErrorResponse(404, $blog->getError()) );
@@ -75,7 +142,7 @@ class EasyblogApiResourceBlog extends ApiResource
 		$blog->processTrackbacks();
 			//$item = EasyBlogHelper::getHelper( 'SimpleSchema' )->mapPost($blog, '<p><br><pre><a><blockquote><strong><h2><h3><em><ul><ol><li>');
 			$scm_obj = new EasyBlogSimpleSchema_4();
-			$item = $scm_obj->mapPost($v,'', 100, array('text'));
+			$item = $scm_obj->mapPost($blog,'', 100, array('text'));
 
 			$this->plugin->setResponse( $item );
    	   
@@ -129,6 +196,8 @@ class EasyblogApiResourceBlog extends ApiResource
 		$id = $app->input->get('id',0,'INT');
 		$blog = EasyBlogHelper::getTable( 'Blog', 'Table' );
 		$blog->load( $id );
+		$res = new stdClass;
+
 		if(!$blog->id || !$id)
 		{
 			$res->status =0;	
@@ -137,8 +206,13 @@ class EasyblogApiResourceBlog extends ApiResource
 		}
 		else
 		{
+			if (!$this->isAllowed((int) $blog->created_by, 'delete_entry'))
+			{
+				ApiError::raiseError(403, JText::_('JERROR_ALERTNOAUTHOR'));
+			}
+
 			$val = $blog->delete($id);
-			$re->status = $val;
+			$res->status = $val;
 			$res->message=JText::_( 'PLG_API_EASYBLOG_DELETE_MESSAGE' );
 			return $res;
 		}	

@@ -86,6 +86,12 @@ class EasysocialApiResourceFriends extends ApiResource
 			$userid = $user->id;
 		}
 
+		// Friend requests, invitations and suggestions are private, so only show those of the logged in user
+		if (in_array($filter, array('pending', 'request', 'invites', 'suggest')))
+		{
+			$userid = $user->id;
+		}
+
 		$frnd_mod = FD::model('Friends');
 		$frnd_mod->setState('limit', $limit);
 

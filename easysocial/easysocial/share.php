@@ -133,7 +133,9 @@ class EasysocialApiResourceShare extends ApiResource
 		$targetId = ($targetId != $log_usr) ? $targetId : $log_usr;
 		$result = new stdClass;
 		$story = ES::story(SOCIAL_TYPE_USER);
-		$access = ES::access($targetId, SOCIAL_TYPE_USER);
+
+		// Permissions of the user who is posting, not of the user on whose profile it is posted
+		$access = ES::access($log_usr, SOCIAL_TYPE_USER);
 
 		// Check whether the user can really post something on the target
 		if ($targetId)
@@ -181,6 +183,25 @@ class EasysocialApiResourceShare extends ApiResource
 
 			if ($isCluster)
 			{
+				$poster = ES::user($log_usr);
+
+				if ($clusterType == 'event')
+				{
+					$node      = ES::event($cluster);
+					$canPostIn = $node->getGuest($log_usr)->isGuest();
+				}
+				else
+				{
+					$node      = ($clusterType == 'page') ? ES::page($cluster) : ES::group($cluster);
+					$canPostIn = $node->isMember($log_usr);
+				}
+
+				// Only the members can post in a group, page or event
+				if (!$canPostIn && !$node->isAdmin($log_usr) && !$poster->isSiteAdmin())
+				{
+					ApiError::raiseError(403, JText::_('PLG_API_EASYSOCIAL_POST_NOT_ALLOW_MESSAGE'));
+				}
+
 				$group       = ES::group($cluster);
 				$permissions = $group->getParams()->get('stream_permissions', null);
 

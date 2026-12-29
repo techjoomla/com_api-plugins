@@ -170,7 +170,8 @@ class EasysocialApiResourceSearch extends ApiResource
 
 		if (!empty($search))
 		{
-			$query->where("(u.username LIKE '%" . $search . "%' ) OR ( u.name LIKE '%" . $search . "%')");
+			$like = $db->quote('%' . $db->escape($search, true) . '%', false);
+			$query->where('(u.username LIKE ' . $like . ' OR u.name LIKE ' . $like . ')');
 		}
 
 		$query->order($db->quoteName('u.id') . 'ASC');
@@ -221,7 +222,8 @@ class EasysocialApiResourceSearch extends ApiResource
 
 		if (!empty($search))
 		{
-			$query1->where("(cl.title LIKE '%" . $search . "%' )");
+			$like = $db->quote('%' . $db->escape($search, true) . '%', false);
+			$query1->where('cl.title LIKE ' . $like);
 		}
 
 		$query1->where('cl.state = 1');
@@ -276,7 +278,8 @@ class EasysocialApiResourceSearch extends ApiResource
 
 		if (!empty($search))
 		{
-			$query1->where("(cl.title LIKE '%" . $search . "%' )");
+			$like = $db->quote('%' . $db->escape($search, true) . '%', false);
+			$query1->where('cl.title LIKE ' . $like);
 		}
 
 		$query1->where('cl.state = 1');

@@ -18,6 +18,20 @@ class AecApiResourceUserlist extends ApiResource
 		$limitstart = JRequest::getInt('limitstart',0);
 		$limit = JRequest::getInt('limit',20);	
         $userid = JRequest::getInt('id',0);	 
+
+		// Only admins can list the subscriptions of all users, others get only their own
+		$user = $this->plugin->get('user');
+
+		if (!$user->authorise('core.admin') && !$user->authorise('core.manage', 'com_acctexp'))
+		{
+			$userid = (int) $user->id;
+
+			if (!$userid)
+			{
+				ApiError::raiseError(403, JText::_('JERROR_ALERTNOAUTHOR'));
+			}
+		}
+
 		$name = JRequest::getVar('name','');			
 		$username = JRequest::getVar('username','');
 		$email = JRequest::getVar('email','');
@@ -26,9 +40,25 @@ class AecApiResourceUserlist extends ApiResource
 		$orderingdir = JRequest::getVar('orderingdir','ASC');			
 			
 
-		$db = &JFactory::getDBO();
+		// Only known columns can be used for sorting
+		$columns = array(
+			'id' => 'b.id', 'userid' => 'a.userid', 'name' => 'b.name', 'username' => 'b.username', 'email' => 'b.email',
+			'registerdate' => 'b.registerDate', 'status' => 'a.status', 'type' => 'a.type', 'plan' => 'a.plan',
+			'plan_name' => 'c.name', 'signup_date' => 'a.signup_date', 'expiration' => 'a.expiration',
+			'lastpay_date' => 'a.lastpay_date', 'cancel_date' => 'a.cancel_date', 'eot_date' => 'a.eot_date'
+		);
+		$ordering = strtolower(preg_replace('/^[abc]\./i', '', trim($ordering)));
+		$ordering = isset($columns[$ordering]) ? $columns[$ordering] : 'b.registerDate';
+		$orderingdir = (strtoupper(trim($orderingdir)) == 'DESC') ? 'DESC' : 'ASC';
+
+		$db = JFactory::getDBO();
 		//total active users		
 		$query = "SELECT count(*) FROM #__acctexp_subscr AS a INNER JOIN #__users AS b ON a.userid = b.id ";
+
+		if ($userid)
+		{
+			$query .= " WHERE b.id = " . (int) $userid;
+		}
         /*if($plan_status != '')
 		{
          $query .="WHERE a.status = '{$plan_status}'";
@@ -51,20 +81,20 @@ class AecApiResourceUserlist extends ApiResource
 		if ($name)
 		{
 
-			$where[] = " b.name LIKE '%{$name}%' ";
+			$where[] = " b.name LIKE " . $db->quote('%' . $db->escape($name, true) . '%', false);
 		}
 		if ($username !='' )
 		{
-			$where[] = " b.username LIKE '%{$username}%' ";
+			$where[] = " b.username LIKE " . $db->quote('%' . $db->escape($username, true) . '%', false);
 		}
 		if ($email)
 		{
-			$where[] = "b.email = '{$email}'";
+			$where[] = "b.email = " . $db->quote($email);
 		}	
 	
 		if($plan_status != '')
 		{
-           $where[] = "a.status = '{$plan_status}'";
+           $where[] = "a.status = " . $db->quote($plan_status);
 		}
 		
 		$where 		= count( $where ) ? ' WHERE ' . implode( ' AND ', $where ) : '' ;		

@@ -161,7 +161,7 @@ class JticketApiResourceLogin extends ApiResource
 	public function getUserId($username)
 	{
 		$db    = JFactory::getDBO();
-		$query = "SELECT u.id FROM #__users AS u WHERE u.username = '{$username}'";
+		$query = "SELECT u.id FROM #__users AS u WHERE u.username = " . $db->quote($username);
 		$db->setQuery($query);
 
 		return $id = $db->loadResult();

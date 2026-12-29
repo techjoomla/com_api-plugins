@@ -37,13 +37,19 @@ class JticketApiResourceGetTicketSales extends ApiResource
 		$lang->load($extension, $base_dir);
 		$obj_merged = array();
 
-		$userid = $input->get('userid', '', 'INT');
+		// Never trust the user id of the request, others can only read their own data
+		$requested = $input->get('userid', 0, 'INT');
+		$userid    = $this->plugin->getAllowedUserId($requested);
+
+		// Show everything only when no other user was asked for
+		$showAll   = $this->plugin->canAccessAllEvents() && (!$requested || $requested == $this->plugin->get('user')->id);
 		//$obj_merged = array();
 
 		// $userid = $this->plugin->get('user')->id;
 
 		if (empty($userid))
 		{
+			$obj = new stdClass;
 			$obj->success = 0;
 			$obj->message = JText::_("COM_JTICKETING_INVALID_USER");
 			$this->plugin->setResponse($obj);
@@ -52,18 +58,8 @@ class JticketApiResourceGetTicketSales extends ApiResource
 		}
 
 		$jticketingmainhelper = new jticketingmainhelper;
-		$plugin = JPluginHelper::getPlugin('api', 'jticket');
-
-		// Check if plugin is enabled
-		if ($plugin)
-		{
-			// Get plugin params
-			$pluginParams = new JRegistry($plugin->params);
-			$users_allow_access_app = $pluginParams->get('users_allow_access_app');
-		}
-
 		// If user is in allowed user to access APP show all events to that user
-		if (is_array($users_allow_access_app) and in_array($userid, $users_allow_access_app))
+		if ($showAll)
 		{
 			$eventdatapaid        = $jticketingmainhelper->getMypayoutDataAPI();
 			$obj_merged = $eventdatapaid;
@@ -71,7 +67,17 @@ class JticketApiResourceGetTicketSales extends ApiResource
 		else
 		{	
 			$eventid = 84;
-			$eventdatapaid        = $jticketingmainhelper->getSalesDataAdmin($userid,$eventid);
+
+			// The helper does not limit the sales to the event owner for every integration, so do it here
+			$owners = array(1 => 'b.creator', 2 => 'b.created_by', 3 => 'b.created_by', 4 => 'b.creator_uid');
+
+			if (!isset($owners[(int) $integration]))
+			{
+				ApiError::raiseError(403, JText::_('JERROR_ALERTNOAUTHOR'));
+			}
+
+			$where         = ' AND ' . $owners[(int) $integration] . ' = ' . (int) $userid;
+			$eventdatapaid = $jticketingmainhelper->getSalesDataAdmin($userid, $eventid, $where);
 						
 			$db = JFactory::getDBO();
 			$db->setQuery($eventdatapaid);

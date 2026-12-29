@@ -34,12 +34,13 @@ class JticketApiResourcegetAttendeelist extends ApiResource
 		$lang->load($extension, $base_dir);
 		$input                = JFactory::getApplication()->input;
 		$eventid              = $input->get('eventid', '0', 'INT');
-		$var['attendtype']    = $input->get('attendtype', 'all', 'STRING');
+		$var['attendtype']    = $input->get('attendtype', 'all', 'CMD');
 		$var['tickettypeid']  = $input->get('tickettypeid', '0', 'INT');
 		$jticketingmainhelper = new jticketingmainhelper;
 
 		if (empty($eventid) OR empty($var))
 		{
+			$obj = new stdClass;
 			$obj->success = 0;
 			$obj->message = JText::_("COM_JTICKETING_INVALID_EVENT");
 			$this->plugin->setResponse($obj);
@@ -47,10 +48,17 @@ class JticketApiResourcegetAttendeelist extends ApiResource
 			return;
 		}
 
+		// Only the event owner, the selected app users and JTicketing managers can see the attendees
+		if (!$this->plugin->canAccessEvent($eventid))
+		{
+			ApiError::raiseError(403, JText::_('JERROR_ALERTNOAUTHOR'));
+		}
+
 		$results = $jticketingmainhelper->GetOrderitemsAPI($eventid, $var);
 
 		if (empty($results))
 		{
+			$obj = new stdClass;
 			$obj->success = "0";
 			$obj->data    = JText::_("COM_JTICKETING_INVALID_TICKET");
 			$this->plugin->setResponse($obj);

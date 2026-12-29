@@ -190,15 +190,20 @@ class EasysocialApiResourceStreams extends ApiResource
 		{
 			$res->success = 0;
 			$res->message = JText::_('PLG_API_EASYSOCIAL_ERROR_UNABLE_TO_LOCATE_ID');
+
+			return $res;
 		}
 
 		// Load the stream item.
 		$item = FD::table('Stream');
 		$item->load($target_id);
-		$state = $item->delete();
 
 		$my = FD::user();
 		$access = $my->getAccess();
+		$cluster = null;
+
+		// Having the delete permission is not enough, the post must also be created by this user
+		$ownItem = $my->id && $item->actor_id == $my->id && $access->allowed('stream.delete', false);
 
 		// If the user is not a super admin, we need to check their privileges
 		if (!$my->isSiteAdmin())
@@ -216,7 +221,12 @@ class EasysocialApiResourceStreams extends ApiResource
 					$cluster = FD::event($item->cluster_id);
 				}
 
-				if (!$cluster->isAdmin() && !$access->allowed('stream.delete', false))
+				if ($item->cluster_type == 'page')
+				{
+					$cluster = FD::page($item->cluster_id);
+				}
+
+				if (!($cluster && $cluster->isAdmin()) && !$ownItem)
 				{
 					$res->success = 0;
 					$res->message = JText::_('PLG_API_EASYSOCIAL_STREAM_NOT_ALLOWED_TO_DELETE');
@@ -226,7 +236,7 @@ class EasysocialApiResourceStreams extends ApiResource
 			}
 			else
 			{
-				if (!$access->allowed('stream.delete', false))
+				if (!$ownItem)
 				{
 					$res->success = 0;
 					$res->message = JText::_('PLG_API_EASYSOCIAL_STREAM_NOT_ALLOWED_TO_DELETE');

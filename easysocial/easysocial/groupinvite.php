@@ -66,6 +66,7 @@ class EasysocialApiResourceGroupinvite extends ApiResource
 		$target_user	=	$app->input->get('target_user', 0, 'INT');
 		$operation		=	$app->input->get('operation', 0, 'STRING');
 		$res			=	new stdClass;
+		$res->result	=	new stdClass;
 
 		if (!$target_user)
 		{
@@ -78,6 +79,15 @@ class EasysocialApiResourceGroupinvite extends ApiResource
 		if ($target_user == $my->id && $operation == 'leave' && $cluster->creator_uid == $my->id)
 		{
 			ApiError::raiseError(403, JText::_('PLG_API_EASYSOCIAL_GROUP_OWNER_NOT_LEAVE_MESSAGE'));
+		}
+
+		$isAdmin = $cluster->isAdmin($my->id) || $cluster->isOwner($my->id) || $my->isSiteAdmin();
+
+		// Users can only leave for themselves, only the admins can remove other members and nobody can remove the owner
+		if (($operation == 'leave' && $target_user != $my->id)
+			|| ($operation == 'remove' && (!$isAdmin || $cluster->isOwner($target_user))))
+		{
+			ApiError::raiseError(403, JText::_('JERROR_ALERTNOAUTHOR'));
 		}
 
 		// Target user obj
@@ -179,11 +189,18 @@ class EasysocialApiResourceGroupinvite extends ApiResource
 		$app			=	JFactory::getApplication();
 		$log_user		=	JFactory::getUser($this->plugin->get('user')->id);
 		$res			=	new stdClass;
+		$res->result	=	new stdClass;
 		$group_id		=	$app->input->get('group_id', 0, 'INT');
 		$target_users	=	$app->input->get('target_users', null, 'ARRAY');
 		$user			=	ES::user($log_user->id);
 		$grp_model		=	ES::model('Groups');
 		$group			=	ES::group($group_id);
+
+		// Only the members can invite others
+		if ($group_id && !$group->isMember($log_user->id) && !$user->isSiteAdmin())
+		{
+			ApiError::raiseError(403, JText::_('JERROR_ALERTNOAUTHOR'));
+		}
 
 		if ($group_id)
 		{

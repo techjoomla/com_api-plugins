@@ -191,7 +191,7 @@ class EasysocialApiResourceSlogin extends ApiResource
 
 		$query->select('u.id');
 		$query->from('#__users AS u');
-		$query->where(" u.email =" . "'" . $email . "'");
+		$query->where('u.email = ' . $db->quote($email));
 		$db->setQuery($query);
 
 		return $user_id = $db->loadResult();

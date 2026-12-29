@@ -63,6 +63,7 @@ class EasysocialApiResourceAlbum extends ApiResource
 		$app	=	JFactory::getApplication();
 		$flag	=	$app->input->get('flag', '', 'CMD');
 		$res	=	new stdClass;
+		$res->result	=	new stdClass;
 
 		switch ($flag)
 		{
@@ -90,14 +91,13 @@ class EasysocialApiResourceAlbum extends ApiResource
 		// Load the photo table
 		$photo	=	ES::table('Photo');
 		$photo->load($id);
-		$lib	=	ES::photo($photo->uid, $photo->type, $photo);
-
-		if (!$id && !$photo->id)
+		if (!$id || !$photo->id)
 		{
 			ApiError::raiseError(400, JText::_('COM_EASYSOCIAL_PHOTOS_INVALID_ID_PROVIDED'));
 		}
 
 		// Load the photo library & Test if the user is allowed to delete the photo
+		$lib	=	ES::photo($photo->uid, $photo->type, $photo);
 
 		if (!$lib->deleteable())
 		{
@@ -148,9 +148,18 @@ class EasysocialApiResourceAlbum extends ApiResource
 		// Loading photo table
 		$photo				=	ES::table('Photo');
 
-		foreach ($photos as $pnode )
+		foreach ($photos as $key => $pnode )
 		{
 			$photo->load($pnode->id);
+
+			// Follow the privacy settings of the album and the photo
+			if (!ES::photo($photo->uid, $photo->type, $photo)->viewable())
+			{
+				unset($photos[$key]);
+
+				continue;
+			}
+
 			$pht_lib				=	ES::photo($pnode->id, 'event', $album_id);
 			$photo->cluser_user		=	$pht_lib->creator()->id;
 			$pnode->image_large		=	$photo->getSource('large');
@@ -158,6 +167,8 @@ class EasysocialApiResourceAlbum extends ApiResource
 			$pnode->image_thumbnail	=	$photo->getSource('thumbnail');
 			$pnode->image_featured	=	$photo->getSource('featured');
 		}
+
+		$photos						=	array_values($photos);
 
 		// Mapping function
 		$all_photos					=	$mapp->mapItem($photos, 'photos', $log_user);
@@ -193,6 +204,12 @@ class EasysocialApiResourceAlbum extends ApiResource
 		}
 		else
 		{
+			// Only the album owner, the cluster admins and the site admins can delete it
+			if (!ES::albums($album->uid, $album->type, $album->id)->deleteable())
+			{
+				ApiError::raiseError(403, JText::_('COM_EASYSOCIAL_ALBUMS_NO_PERMISSIONS_TO_DELETE_ALBUM'));
+			}
+
 			$val	=	$album->delete($id);
 			$album->assignPoints('photos.albums.delete', $album->uid);
 			$val	=	JText::_('PLG_API_EASYSOCIAL_ALBUM_DELETE_SUCCESS_MESSAGE');

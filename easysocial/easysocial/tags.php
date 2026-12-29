@@ -99,6 +99,12 @@ class EasysocialApiResourceTags extends ApiResource
 		$table->load($cluster);
 		$video = ES::video($table->uid, $table->type, $table);
 
+		// People can only be tagged in a video that this user can see
+		if (!$table->id || !$video->isViewable() || !$video->canAddTag())
+		{
+			ApiError::raiseError(403, JText::_('JERROR_ALERTNOAUTHOR'));
+		}
+
 		// Insert the user tags
 		$tags = $video->insertTags($friends_tags);
 

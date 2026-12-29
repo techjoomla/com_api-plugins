@@ -21,7 +21,8 @@ $language = JFactory::getLanguage();
 $language->load('com_users');
 $language->load('com_users', JPATH_SITE, 'en-GB', true);
 $language->load('com_users', JPATH_ADMINISTRATOR, 'en-GB', true);
-require_once JPATH_SITE . '/libraries/joomla/filesystem/folder.php';
+jimport('joomla.filesystem.file');
+jimport('joomla.filesystem.folder');
 require_once JPATH_ROOT . '/administrator/components/com_users/models/users.php';
 
 /**
@@ -35,308 +36,422 @@ require_once JPATH_ROOT . '/administrator/components/com_users/models/users.php'
 class UsersApiResourceUsers extends ApiResource
 {
 	/**
+	 * Get the user who was authenticated by com_api.
+	 *
+	 * @return JUser  A guest user object when the request has no valid key
+	 */
+	protected function getCaller()
+	{
+		$caller = $this->plugin->get('user');
+
+		return (is_object($caller) && !empty($caller->id)) ? $caller : new JUser;
+	}
+
+	/**
+	 * Check a com_users permission, the same way as the Joomla user manager does.
+	 *
+	 * core.manage is always needed too, because groups such as Author and Editor
+	 * inherit core.create and core.edit from the global permissions.
+	 *
+	 * @param   string  $action  Permission name, for example core.edit
+	 *
+	 * @return boolean
+	 */
+	protected function canManageUsers($action = 'core.manage')
+	{
+		$caller = $this->getCaller();
+
+		return $caller->id && $caller->authorise('core.manage', 'com_users') && $caller->authorise($action, 'com_users');
+	}
+
+	/**
+	 * Check whether the caller may edit or delete the given account.
+	 *
+	 * @param   integer  $userId  Id of the account
+	 * @param   string   $action  Permission needed for the accounts of other users
+	 *
+	 * @return boolean
+	 */
+	protected function canChangeUser($userId, $action)
+	{
+		$caller = $this->getCaller();
+
+		if (!$caller->id)
+		{
+			return false;
+		}
+
+		if ((int) $caller->id === (int) $userId)
+		{
+			return true;
+		}
+
+		if (!$this->canManageUsers($action))
+		{
+			return false;
+		}
+
+		// Only a Super User may change another Super User
+		return $caller->authorise('core.admin') || !JAccess::check((int) $userId, 'core.admin');
+	}
+
+	/**
+	 * Get the id of the account named in the request.
+	 *
+	 * @param   array  $data  Request data
+	 *
+	 * @return integer  0 when there is no such account
+	 */
+	protected function getRequestedUserId($data)
+	{
+		if (!empty($data['user_id']))
+		{
+			return is_numeric($data['user_id']) ? (int) $data['user_id'] : 0;
+		}
+
+		if (!empty($data['username']) && is_string($data['username']))
+		{
+			return (int) JUserHelper::getUserId($data['username']);
+		}
+
+		return 0;
+	}
+
+	/**
 	 * Function delete for user record.
 	 *
 	 * @return void
 	 */
 	public function delete()
 	{
-		$app              = JFactory::getApplication();
-		$db 			  = JFactory::getDbo();
-		$data             = array();
-		$eobj             = new stdClass;
-		$eobj->status     = false;
-		$eobj->id         = 0;
+		$eobj         = new stdClass;
+		$eobj->status = false;
+		$eobj->id     = 0;
 
-		// Get values paased by put in the url
-		$data = $app->input->getArray(array());
+		// Get values passed in the url
+		$data = JFactory::getApplication()->input->getArray(array());
 
-		// Check username or user_id to edit the details of user
-		if (isset($data['username']) || isset($data['user_id']))
+		// Not given username or user_id to delete the user
+		if (!isset($data['username']) && !isset($data['user_id']))
 		{
-			if (!$data['user_id'] && $data['username'])
-			{
-				// Get user_id with the help of username
-				$query = $db->getQuery(true);
-				$query->select('id');
-				$query->from('#__users');
-				$query->where($db->quoteName('username') . '=' . $db->quote($data['username']));
-				$db->setQuery($query);
-				$user_id = $db->loadResult();
-				$data['user_id'] = $user_id;
-			}
-
-			$user = JUser::getInstance($data['user_id']);
-
-			if ($user->id && $user->delete())
-			{
-					$eobj->status     = true;
-					$eobj->id         = $data['user_id'];
-					$eobj->code       = '200';
-					$eobj->message    = JText::_('COM_USERS_USERS_N_ITEMS_DELETED_1');
-					$this->plugin->setResponse($eobj);
-
-					return;
-			}
-			else
-			{
-					$eobj->code = '400';
-					$eobj->message = JText::_('COM_USERS_USER_NOT_FOUND');
-					$this->plugin->setResponse($eobj);
-
-					return;
-			}
-		}
-		else
-		{
-			// Not given username or user_id to edit the details of user
-			$eobj->code = '400';
+			$eobj->code    = '400';
 			$eobj->message = JText::_('PLG_API_USERS_REQUIRED_DATA_EMPTY_MESSAGE');
 			$this->plugin->setResponse($eobj);
 
 			return;
 		}
-	}
 
-	/**
-		* Function for edit user record.
-		*
-		* @return void
-		*/
-	public function put()
-	{
-		$app              = JFactory::getApplication();
-		$db 			  = JFactory::getDbo();
-		$data             = array();
-		$eobj             = new stdClass;
-		$eobj->status     = false;
-		$eobj->id         = 0;
+		$userId = $this->getRequestedUserId($data);
 
-		// Get values paased by put in the url
-		$data = $app->input->getArray(array());
-
-		// Check username or user_id to edit the details of user
-		if (isset($data['username']) || isset($data['user_id']))
+		if (!$this->canChangeUser($userId, 'core.delete'))
 		{
-			if (!$data['user_id'] && isset($data['username']))
-			{
-				// Get user_id with the help of username
-				$query = $db->getQuery(true);
-				$query->select('id');
-				$query->from('#__users');
-				$query->where($db->quoteName('username') . '=' . $db->quote($data['username']));
-				$db->setQuery($query);
-				$user_id = $db->loadResult();
-				$data['user_id'] = $user_id;
-			}
+			ApiError::raiseError(403, JText::_('JERROR_ALERTNOAUTHOR'));
+		}
 
-			// Given username or user_id not exist
-				if (!$data['user_id'])
-				{
-					$eobj->code = '400';
-					$eobj->message = JText::_('COM_USERS_USER_NOT_FOUND');
-					$this->plugin->setResponse($eobj);
+		$user = $userId ? JUser::getInstance($userId) : new JUser;
 
-					return;
-				}
+		// Joomla does not allow Super Users to delete their own account
+		if ($user->id && $user->id == $this->getCaller()->id && $user->authorise('core.admin'))
+		{
+			ApiError::raiseError(403, JText::_('JERROR_ALERTNOAUTHOR'));
+		}
 
-				$user = JFactory::getUser($data['user_id']);
-
-				// Bind the data.
-				if (!$user->bind($data))
-				{
-					// User deatils are not updated
-					$message = $user->getError();
-					$eobj->code = '400';
-					$eobj->message = $message;
-					$this->plugin->setResponse($eobj);
-
-					return;
-				}
-
-				// Save the user data
-				if (!$user->save())
-				{
-					// User deatils are not updated
-					$message = $user->getError();
-					$eobj->code = '400';
-					$eobj->message = $message;
-					$this->plugin->setResponse($eobj);
-
-					return;
-				}
-				else
-				{
-					// Updated records updated successsfully
-					$eobj->status     = true;
-					$eobj->id         = $data['user_id'];
-					$eobj->code       = '200';
-					$eobj->message    = JText::_('PLG_API_USERS_ACCOUNT_EDITED_SUCCESSFULLY_MESSAGE');
-					$this->plugin->setResponse($eobj);
-
-					return;
-				}
+		if ($user->id && $user->delete())
+		{
+			$eobj->status  = true;
+			$eobj->id      = $userId;
+			$eobj->code    = '200';
+			$eobj->message = JText::_('COM_USERS_USERS_N_ITEMS_DELETED_1');
 		}
 		else
 		{
-			// Not given username or user_id to edit the details of user
-			$eobj->code = '400';
-			$eobj->message = JText::_('PLG_API_USERS_REQUIRED_DATA_EMPTY_MESSAGE');
-			$this->plugin->setResponse($eobj);
-
-			return;
+			$eobj->code    = '400';
+			$eobj->message = JText::_('COM_USERS_USER_NOT_FOUND');
 		}
-	}
-
-	/**
-		* Function for edit user record.
-		*
-		* @return void
-		*/
-	public function post()
-	{
-		$error_messages = array();
-		$fieldname      = array();
-		$response       = null;
-		$validated      = true;
-		$userid         = null;
-		$data           = array();
-
-		$app              = JFactory::getApplication();
-		$data['username'] = $app->input->get('username', '', 'STRING');
-		$data['password'] = $app->input->get('password', '', 'STRING');
-		$data['name']     = $app->input->get('name', '', 'STRING');
-		$data['email']    = $app->input->get('email', '', 'STRING');
-		$data['enabled']    = $app->input->get('enabled', 1, 'INT');
-
-		$data['activation']    = $app->input->get('activation', 0, 'INT');
-		$data['app']    = $app->input->get('app_name', 'Easysocial App', 'STRING');
-		$data['profile_id']    = $app->input->get('profile_id', 1, 'INT');
-		global $message;
-
-		$eobj = new stdClass();
-
-		if( $data['username']=='' ||  $data['password'] =='' || $data['name'] == '' || $data['email']== '')
-		{
-			$eobj->status = false;
-			$eobj->id = 0;
-			$eobj->code = '403';
-			$eobj->message = JText::_( 'PLG_API_USERS_REQUIRED_DATA_EMPTY_MESSAGE' );
-
-			$this->plugin->setResponse($eobj);
-			return;
-
-		}
-
-		jimport('joomla.user.helper');
-		$authorize = JFactory::getACL();
-		$user = clone JFactory::getUser();
-		$user->set('username', $data['username']);
-		$user->set('password', $data['password']);
-		$user->set('name', $data['name']);
-		$user->set('email', $data['email']);
-		$user->set('block', $data['enabled']);
-		$user->set('activation', $data['activation']);
-
-		// Password encryption
-		$salt           = JUserHelper::genRandomPassword(32);
-		$crypt          = JUserHelper::getCryptedPassword($user->password, $salt);
-		$user->password = "$crypt:$salt";
-
-		// User group/type
-		$user->set('id', '');
-		$user->set('usertype', 'Registered');
-
-		if (JVERSION >= '1.6.0')
-		{
-			$userConfig       = JComponentHelper::getParams('com_users');
-
-			// Default to Registered.
-			$defaultUserGroup = $userConfig->get('new_usertype', 2);
-			$user->set('groups', array($defaultUserGroup));
-		}
-		else
-		{
-			$user->set('gid', $authorize->get_group_id('', 'Registered', 'ARO'));
-		}
-
-		$date = JFactory::getDate();
-		$user->set('registerDate', $date->toSql());
-
-		// True on success, false otherwise
-		if (!$user->save())
-		{
-			//$message = "not created because of " . $user->getError();
-			$message = $user->getError();
-
-			$eobj->status = false;
-			$eobj->id = 0;
-			$eobj->code = '403';
-			$eobj->message = $message;
-			$this->plugin->setResponse($eobj);
-			return;
-		}
-		else
-		{
-
-			/*
-			// Auto registration
-			if( $data['activation'] == 0)
-			{
-				$emailSubject = 'Email Subject for registration successfully';
-				$emailBody = 'Email body for registration successfully';
-				$return = JFactory::getMailer()->sendMail('sender email', 'sender name', $user->email, $emailSubject, $emailBody);
-
-			}
-			else if( $data['activation'] == 1)
-			{
-				$emailSubject = 'Email Subject for activate the account';
-				$emailBody = 'Email body for for activate the account';
-				$user_activation_url = JURI::base().JRoute::_('index.php?option=com_users&task=registration.activate&token=' . $user->activation, false);  // Append this URL in your email body
-				$return = JFactory::getMailer()->sendMail('sender email', 'sender name', $user->email, $emailSubject, $emailBody);
-
-			}
-			*/
-			/* Update profile type */
-			$profiles = FD::model( 'profiles' );
-			$all_profiles = $profiles->getAllProfiles();
-
-			foreach ($all_profiles as $key) {
-				if($key->id == $data['profile_id']){
-					$profiles->updateUserProfile($user->id,$data['profile_id']);
-				}
-			}
-
-			$mail_sent = $this->sendRegisterEmail($data);
-
-			$easysocial = JPATH_ADMINISTRATOR .'/components/com_easysocial/easysocial.php';
-			//eb version
-			if( JFile::exists( $easysocial ) )
-			{
-				$pobj = $this->createEsprofile($user->id);
-				//$message = "created of username-" . $user->username .",send mail of details please check";
-				$message = JText::_('PLG_API_USERS_ACCOUNT_CREATED_SUCCESSFULLY_MESSAGE');
-			}
-			else
-			$message = JText::_('PLG_API_USERS_ACCOUNT_CREATED_SUCCESSFULLY_MESSAGE');
-
-			// Assign badge for the person.
-			$badge = FD::badges();
-			$badge->log( 'com_easysocial' , 'registration.create' , $user->id , JText::_( 'COM_EASYSOCIAL_REGISTRATION_BADGE_REGISTERED' ) );
-
-		}
-		$userid = $user->id;
-
-		// Result message
-		//$result = array('user id ' => $userid, 'message' => $message);
-		//$result = ($userid) ? $result : $message;
-		$eobj->status = true;
-		$eobj->id = $userid;
-		$eobj->code = '200';
-		$eobj->message = $message;
 
 		$this->plugin->setResponse($eobj);
-		return;
+	}
+
+	/**
+	 * Function for edit user record.
+	 *
+	 * @return void
+	 */
+	public function put()
+	{
+		$eobj         = new stdClass;
+		$eobj->status = false;
+		$eobj->id     = 0;
+
+		// Get values passed in the url
+		$data = JFactory::getApplication()->input->getArray(array());
+
+		// Not given username or user_id to edit the details of user
+		if (!isset($data['username']) && !isset($data['user_id']))
+		{
+			$eobj->code    = '400';
+			$eobj->message = JText::_('PLG_API_USERS_REQUIRED_DATA_EMPTY_MESSAGE');
+			$this->plugin->setResponse($eobj);
+
+			return;
+		}
+
+		$userId = $this->getRequestedUserId($data);
+
+		if (!$this->canChangeUser($userId, 'core.edit'))
+		{
+			ApiError::raiseError(403, JText::_('JERROR_ALERTNOAUTHOR'));
+		}
+
+		$user = $userId ? JFactory::getUser($userId) : new JUser;
+
+		// Given username or user_id not exist
+		if (!$user->id)
+		{
+			$eobj->code    = '400';
+			$eobj->message = JText::_('COM_USERS_USER_NOT_FOUND');
+			$this->plugin->setResponse($eobj);
+
+			return;
+		}
+
+		// Only the fields the caller may change are used. All other request values are ignored.
+		$data = array_intersect_key($data, array_flip($this->getEditableFields($user)));
+
+		if (!empty($data['password']) && !isset($data['password2']))
+		{
+			$data['password2'] = '';
+		}
+
+		// Bind and save the data
+		if (!$user->bind($data) || !$user->save())
+		{
+			// User details are not updated
+			$eobj->code    = '400';
+			$eobj->message = $user->getError();
+			$this->plugin->setResponse($eobj);
+
+			return;
+		}
+
+		// Record updated successfully
+		$eobj->status  = true;
+		$eobj->id      = $userId;
+		$eobj->code    = '200';
+		$eobj->message = JText::_('PLG_API_USERS_ACCOUNT_EDITED_SUCCESSFULLY_MESSAGE');
+		$this->plugin->setResponse($eobj);
+	}
+
+	/**
+	 * Get the names of the fields the caller may change in the given account.
+	 *
+	 * @param   JUser  $user  Account to be changed
+	 *
+	 * @return array
+	 */
+	protected function getEditableFields($user)
+	{
+		$caller = $this->getCaller();
+		$isSelf = $caller->id == $user->id;
+		$fields = array('name', 'email', 'password', 'password2');
+
+		if ($this->canManageUsers('core.edit') || JComponentHelper::getParams('com_users')->get('change_login_name'))
+		{
+			$fields[] = 'username';
+		}
+
+		if (!$isSelf && $this->canManageUsers('core.edit.state'))
+		{
+			$fields[] = 'block';
+		}
+
+		// Groups decide what a user may do, so only a Super User may change them
+		if (!$isSelf && $caller->authorise('core.admin'))
+		{
+			$fields[] = 'groups';
+		}
+
+		return $fields;
+	}
+
+	/**
+	 * Function to create a user record.
+	 *
+	 * @return void
+	 */
+	public function post()
+	{
+		$app  = JFactory::getApplication();
+		$data = array();
+
+		$data['username']   = $app->input->get('username', '', 'STRING');
+		$data['password']   = $app->input->get('password', '', 'STRING');
+		$data['name']       = $app->input->get('name', '', 'STRING');
+		$data['email']      = $app->input->get('email', '', 'STRING');
+		$data['profile_id'] = $app->input->get('profile_id', 1, 'INT');
+
+		$eobj         = new stdClass;
+		$eobj->status = false;
+		$eobj->id     = 0;
+		$eobj->code   = '403';
+
+		if ($data['username'] == '' || $data['password'] == '' || $data['name'] == '' || $data['email'] == '')
+		{
+			$eobj->message = JText::_('PLG_API_USERS_REQUIRED_DATA_EMPTY_MESSAGE');
+			$this->plugin->setResponse($eobj);
+
+			return;
+		}
+
+		$message = JText::_('PLG_API_USERS_ACCOUNT_CREATED_SUCCESSFULLY_MESSAGE');
+
+		if ($this->canManageUsers('core.create'))
+		{
+			// A user manager creates the account. The name "enabled" is kept for existing apps, but 1 means blocked.
+			$error = $this->createUser($data, $app->input->get('enabled', 1, 'INT'));
+		}
+		elseif (JComponentHelper::getParams('com_users')->get('allowUserRegistration'))
+		{
+			$error = $this->registerUser($data, $message);
+		}
+		else
+		{
+			$error = JText::_('PLG_API_USERS_REGISTRATION_DISABLED_MESSAGE');
+		}
+
+		$userId = $error ? 0 : (int) JUserHelper::getUserId($data['username']);
+
+		if (!$userId)
+		{
+			$eobj->message = $error;
+			$this->plugin->setResponse($eobj);
+
+			return;
+		}
+
+		$this->setupEasysocialUser($userId, $data['profile_id']);
+
+		$eobj->status  = true;
+		$eobj->id      = $userId;
+		$eobj->code    = '200';
+		$eobj->message = $message;
+		$this->plugin->setResponse($eobj);
+	}
+
+	/**
+	 * Create an account for a user manager.
+	 *
+	 * @param   array    $data   Checked request data
+	 * @param   integer  $block  1 to create a blocked account
+	 *
+	 * @return string  Error message, empty on success
+	 */
+	protected function createUser($data, $block)
+	{
+		$user   = new JUser;
+		$values = array(
+			'username'  => $data['username'],
+			'name'      => $data['name'],
+			'email'     => $data['email'],
+			'password'  => $data['password'],
+			'password2' => $data['password'],
+			'block'     => $block ? 1 : 0,
+			'groups'    => array(JComponentHelper::getParams('com_users')->get('new_usertype', 2))
+		);
+
+		return ($user->bind($values) && $user->save()) ? '' : $user->getError();
+	}
+
+	/**
+	 * Register an account with the Joomla registration model.
+	 *
+	 * Joomla applies its own activation, user group and email settings.
+	 *
+	 * @param   array   $data      Checked request data
+	 * @param   string  &$message  Message for the user, changed when the account must be activated
+	 *
+	 * @return string  Error message, empty on success
+	 */
+	protected function registerUser($data, &$message)
+	{
+		if (JUserHelper::getUserId($data['username']))
+		{
+			return JText::_('COM_USERS_REGISTER_USERNAME_MESSAGE');
+		}
+
+		require_once JPATH_SITE . '/components/com_users/models/registration.php';
+		JForm::addFormPath(JPATH_SITE . '/components/com_users/models/forms');
+		JForm::addFieldPath(JPATH_SITE . '/components/com_users/models/fields');
+
+		$model  = new UsersModelRegistration;
+		$result = $model->register(
+			array(
+				'username'  => $data['username'],
+				'name'      => $data['name'],
+				'email1'    => $data['email'],
+				'password1' => $data['password']
+			)
+		);
+
+		if ($result === false)
+		{
+			$error = $model->getError();
+
+			if (!JUserHelper::getUserId($data['username']))
+			{
+				return $error ? $error : JText::_('PLG_API_USERS_BAD_REQUEST_MESSAGE');
+			}
+
+			// The account exists, but Joomla could not send the email
+			$message = $error;
+		}
+		elseif ($result === 'useractivate')
+		{
+			$message = JText::_('COM_USERS_REGISTRATION_COMPLETE_ACTIVATE');
+		}
+		elseif ($result === 'adminactivate')
+		{
+			$message = JText::_('COM_USERS_REGISTRATION_COMPLETE_VERIFY');
+		}
+
+		return '';
+	}
+
+	/**
+	 * Set the EasySocial profile type, profile and badge of a new user.
+	 *
+	 * @param   integer  $userId     Id of the new user
+	 * @param   integer  $profileId  Requested EasySocial profile type
+	 *
+	 * @return void
+	 */
+	protected function setupEasysocialUser($userId, $profileId)
+	{
+		$foundry = JPATH_ADMINISTRATOR . '/components/com_easysocial/includes/foundry.php';
+
+		if (!JFile::exists($foundry) || !JComponentHelper::isEnabled('com_easysocial', true))
+		{
+			return;
+		}
+
+		require_once $foundry;
+
+		$profiles = FD::model('profiles');
+
+		foreach ($profiles->getAllProfiles() as $profile)
+		{
+			// Profile types that are closed for registration can not be chosen
+			if ($profile->id == $profileId && (!isset($profile->registration) || $profile->registration))
+			{
+				$profiles->updateUserProfile($userId, $profileId);
+			}
+		}
+
+		$this->createEsprofile($userId);
+
+		// Assign badge for the person.
+		$badge = FD::badges();
+		$badge->log('com_easysocial', 'registration.create', $userId, JText::_('COM_EASYSOCIAL_REGISTRATION_BADGE_REGISTERED'));
 	}
 
 	/**
@@ -346,33 +461,71 @@ class UsersApiResourceUsers extends ApiResource
 	 */
 	public function get()
 	{
-
-		$input = JFactory::getApplication()->input;
+		$id = JFactory::getApplication()->input->get('id');
 
 		// If we have an id try to fetch the user
-		if ($id = $input->get('id'))
+		if ($id)
 		{
 			$user = JUser::getInstance($id);
+
 			if (!$user->id)
 			{
-				$this->plugin->setResponse($this->getErrorResponse(JText::_( 'PLG_API_USERS_USER_NOT_FOUND_MESSAGE' )));
+				$this->plugin->setResponse($this->getErrorResponse(404, JText::_('PLG_API_USERS_USER_NOT_FOUND_MESSAGE')));
 
 				return;
 			}
-			$this->plugin->setResponse($user);
+
+			$this->plugin->setResponse($this->getVisibleUser($user));
+
+			return;
 		}
-		else
+
+		// Only user managers may see the list of all users
+		if (!$this->canManageUsers())
 		{
-			$model = new UsersModelUsers;
-			$users = $model->getItems();
-
-			foreach ($users as $k => $v)
-			{
-				unset($users[$k]->password);
-			}
-
-			$this->plugin->setResponse($users);
+			ApiError::raiseError(403, JText::_('JERROR_ALERTNOAUTHOR'));
 		}
+
+		$model = new UsersModelUsers;
+		$users = $model->getItems();
+		$users = is_array($users) ? $users : array();
+
+		foreach ($users as $k => $v)
+		{
+			unset($v->password, $v->activation, $v->otpKey, $v->otep);
+		}
+
+		$this->plugin->setResponse($users);
+	}
+
+	/**
+	 * Get the user details the caller may see.
+	 *
+	 * @param   JUser  $user  Requested user
+	 *
+	 * @return stdClass
+	 */
+	protected function getVisibleUser($user)
+	{
+		$fields = array('id', 'name');
+
+		// Password hash, activation code and two factor keys are never returned
+		if ($user->id == $this->getCaller()->id || $this->canManageUsers())
+		{
+			$fields = array(
+				'id', 'name', 'username', 'email', 'block', 'sendEmail', 'registerDate',
+				'lastvisitDate', 'params', 'groups', 'guest', 'lastResetTime', 'resetCount', 'requireReset'
+			);
+		}
+
+		$result = new stdClass;
+
+		foreach ($fields as $field)
+		{
+			$result->$field = $user->get($field);
+		}
+
+		return $result;
 	}
 
 	/**
@@ -543,81 +696,5 @@ class UsersApiResourceUsers extends ApiResource
 			}
 		}
 		return $fld_data;
-	}
-
-	//send registration mail
-	public function sendRegisterEmail($base_dt)
-	{
-		$config = JFactory::getConfig();
-		$params = JComponentHelper::getParams('com_users');
-		$sendpassword = $params->get('sendpassword', 1);
-
-		$lang = JFactory::getLanguage();
-		$lang->load('com_users', JPATH_SITE, '', true);
-
-		$data['fromname'] = $config->get('fromname');
-		$data['mailfrom'] = $config->get('mailfrom');
-		$data['sitename'] = $config->get('sitename');
-		$data['siteurl'] = JUri::root();
-		$data['activation'] = $base_dt['activation'];
-
-		// Handle account activation/confirmation emails.
-		if ($data['activation'] == 0)
-		{
-			// Set the link to confirm the user email.
-			$uri = JUri::getInstance();
-			$base = $uri->toString(array('scheme', 'user', 'pass', 'host', 'port'));
-			$data['activate'] = $base . JRoute::_('index.php?option=com_users&task=registration.activate&token=' . $data['activation'], false);
-
-			$emailSubject = JText::sprintf(
-				'COM_USERS_EMAIL_ACCOUNT_DETAILS',
-				$base_dt['name'],
-				$data['sitename']
-			);
-
-			if ($sendpassword)
-			{
-				$emailBody = JText::sprintf(
-					'Hello %s,\n\nThank you for registering at %s. Your account is created and activated.
-					\nYou can login to %s using the following username and password:\n\nUsername: %s\nPassword: %s',
-					$base_dt['name'],
-					$data['sitename'],
-					$base_dt['app'],
-					$base_dt['username'],
-					$base_dt['password']
-				);
-			}
-
-		}
-		elseif ($data['activation'] == 1)
-		{
-			// Set the link to activate the user account.
-			$uri = JUri::getInstance();
-			$base = $uri->toString(array('scheme', 'user', 'pass', 'host', 'port'));
-			$data['activate'] = $base . JRoute::_('index.php?option=com_users&task=registration.activate&token=' . $data['activation'], false);
-
-			$emailSubject = JText::sprintf(
-				'COM_USERS_EMAIL_ACCOUNT_DETAILS',
-				$base_dt['name'],
-				$data['sitename']
-			);
-
-			if ($sendpassword)
-			{
-				$emailBody = JText::sprintf(
-					'COM_USERS_EMAIL_REGISTERED_WITH_ADMIN_ACTIVATION_BODY',
-					$base_dt['name'],
-					$data['sitename'],
-					$data['activate'],
-					$base_dt['app'],
-					$base_dt['username'],
-					$base_dt['password']
-				);
-			}
-		}
-		// Send the registration email.
-		$return = JFactory::getMailer()->sendMail($data['mailfrom'], $data['fromname'], $base_dt['email'], $emailSubject, $emailBody);
-		return $return;
-
 	}
 }

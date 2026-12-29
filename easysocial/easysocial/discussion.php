@@ -50,14 +50,16 @@ class EasysocialApiResourceDiscussion extends ApiResource
 	{
 		$result		=	new stdClass;
 		$app	=	Factory::getApplication();
-		$group_id	=	$app->input->get('id', 0, 'INT');
 		$appId		=	$app->input->get('discussion_id', 0, 'INT');
 		$discussion	=	ES::table('Discussion');
 		$discussion->load($appId);
 		$my 		=	ES::user();
-		$group 		=	ES::group($group_id);
 
-		if (!$group->isClient("administrator") && $discussion->created_by != $this->plugin->get('user')->id)
+		// Check the group of the discussion itself, not the group id of the request
+		$cluster	=	($discussion->type == 'page') ? ES::page($discussion->uid) : ES::group($discussion->uid);
+
+		if (!$discussion->id
+			|| (!$cluster->isAdmin($my->id) && !$my->isSiteAdmin() && $discussion->created_by != $this->plugin->get('user')->id))
 		{
 			ApiError::raiseError(403, Text::_('PLG_API_EASYSOCIAL_NOT_ALLOW_DELETE_DISCUSSION'));
 		}
@@ -115,6 +117,14 @@ class EasysocialApiResourceDiscussion extends ApiResource
 			{
 				$cluster		= ES::page($clusterId);
 				$cluster_type   = SOCIAL_TYPE_PAGE;
+			}
+
+			// Discussions of a closed group are only for its members
+			$my = ES::user($this->plugin->get('user')->id);
+
+			if (!$cluster->isOpen() && !$cluster->isMember($my->id) && !$my->isSiteAdmin())
+			{
+				ApiError::raiseError(403, Text::_('COM_ES_GROUPS_PRIVATE_GROUP_INFO'));
 			}
 
 			// Get the current filter type
@@ -175,6 +185,7 @@ class EasysocialApiResourceDiscussion extends ApiResource
 		$discuss_id		=	$mainframe->input->get('discussion_id', 0, 'INT');
 		$groupId		=	$mainframe->input->get('group_id', 0, 'INT');
 		$res			=	new stdClass;
+		$res->result	=	new stdClass;
 		$discussion		=	ES::table('Discussion');
 		$discussion->load($discuss_id);
 
@@ -186,6 +197,13 @@ class EasysocialApiResourceDiscussion extends ApiResource
 
 		// Check if the user is allowed to create a discussion
 		if (!$group->isMember())
+		{
+			ApiError::raiseError(403, Text::_('PLG_API_EASYSOCIAL_CREATE_GD_NOT_ALLOWED_MESSAGE'));
+		}
+
+		// An existing discussion can only be edited by its author or by an admin of its own group
+		if ($discuss_id && (!$discussion->id || $discussion->type != 'group' || $discussion->uid != $group->id
+			|| ($discussion->created_by != $my->id && !$group->isAdmin($my->id) && !$my->isSiteAdmin())))
 		{
 			ApiError::raiseError(403, Text::_('PLG_API_EASYSOCIAL_CREATE_GD_NOT_ALLOWED_MESSAGE'));
 		}

@@ -200,6 +200,10 @@ class EasysocialApiResourceStreams extends ApiResource
 
 		$my = ES::user();
 		$access = $my->getAccess();
+		$cluster = null;
+
+		// Having the delete permission is not enough, the post must also be created by this user
+		$ownItem = $my->id && $item->actor_id == $my->id && $access->allowed('stream.delete', false);
 
 		// If the user is not a super admin, we need to check their privileges
 		if (!$my->isSiteAdmin())
@@ -217,14 +221,19 @@ class EasysocialApiResourceStreams extends ApiResource
 					$cluster = ES::event($item->cluster_id);
 				}
 
-				if (!$cluster->isClient("administrator") && !$access->allowed('stream.delete', false))
+				if ($item->cluster_type == 'page')
+				{
+					$cluster = ES::page($item->cluster_id);
+				}
+
+				if (!($cluster && $cluster->isAdmin()) && !$ownItem)
 				{
 					ApiError::raiseError(403, Text::_('COM_EASYSOCIAL_STREAM_NOT_ALLOWED_TO_DELETE'));
 				}
 			}
 			else
 			{
-				if (!$access->allowed('stream.delete', false))
+				if (!$ownItem)
 				{
 					ApiError::raiseError(403, Text::_('COM_EASYSOCIAL_STREAM_NOT_ALLOWED_TO_DELETE'));
 				}

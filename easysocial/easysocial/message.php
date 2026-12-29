@@ -100,6 +100,12 @@ class EasysocialApiResourceMessage extends ApiResource
 
 		if ($conversion_id)
 		{
+			// Only the people in this conversation can reply in it
+			if (!ES::model('Conversations')->hasAccess($conversion_id, $log_usr))
+			{
+				ApiError::raiseError(403, Text::_('PLG_API_EASYSOCIAL_INVALID_CONVERSATION_MESSAGE'));
+			}
+
 			$conversation			=	ES::conversation($conversion_id);
 			$post_data['uid']		=	$recipients;
 			$post_data['message']	=	$msg;
@@ -109,6 +115,7 @@ class EasysocialApiResourceMessage extends ApiResource
 
 		if ($state)
 		{
+			$res->result = new stdClass;
 			$res->result->status = 1;
 			$res->result->message = Text::_('PLG_API_EASYSOCIAL_MESSAGE_SENT_MESSAGE');
 		}
@@ -171,6 +178,14 @@ class EasysocialApiResourceMessage extends ApiResource
 
 		// Try to delete the group
 		$conv_model = ES::model('Conversations');
+
+		// Only the people in this conversation can delete it
+		if (!$conv_model->hasAccess($conversion_id, $this->plugin->get('user')->id))
+		{
+			ApiError::raiseError(403, Text::_('PLG_API_EASYSOCIAL_INVALID_CONVERSATION_MESSAGE'));
+		}
+
+		$res->result = new stdClass;
 		$res->result->status = $conv_model->delete($conversion_id, $this->plugin->get('user')->id);
 		$res->result->message = Text::_('PLG_API_EASYSOCIAL_CONVERSATION_DELETED_MESSAGE');
 
@@ -210,6 +225,12 @@ class EasysocialApiResourceMessage extends ApiResource
 
 		if ($conversation_id)
 		{
+			// Only the people in this conversation can read it
+			if (!$conv_model->hasAccess($conversation_id, $this->plugin->get('user')->id))
+			{
+				ApiError::raiseError(403, Text::_('PLG_API_EASYSOCIAL_INVALID_CONVERSATION_MESSAGE'));
+			}
+
 			$data['participant']	=	$this->getParticipantUsers($conversation_id);
 			$msg_data				=	$conv_model->setLimit($limit)->getMessages($conversation_id, $log_user->id);
 			$res->result			=	$mapp->mapItem($msg_data, 'message', $log_user->id);

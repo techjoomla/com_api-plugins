@@ -76,7 +76,7 @@ class EasysocialApiResourceManage_Friends extends ApiResource
 		if ($choice)
 		{
 			$frnds_obj	=	new EasySocialModelFriends;
-			$result		=	$frnds_obj->request($frnd_id, $userid);
+			$result		=	$frnds_obj->request($userid, $frnd_id);
 
 			if ($result->id)
 			{
@@ -92,9 +92,8 @@ class EasysocialApiResourceManage_Friends extends ApiResource
 		}
 		else
 		{
-			$user			=	FD::user($id);
-			$user->approve();
-			$res->result	=	EasySocialModelUsers::deleteFriends($frnd_id);
+			// Remove only the friendship between these two users
+			$res->result	=	ES::friends($frnd_id, $userid)->unfriend();
 
 			if ($res->result == true)
 			{

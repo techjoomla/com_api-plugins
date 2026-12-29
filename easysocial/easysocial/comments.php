@@ -194,6 +194,13 @@ class EasysocialApiResourceComments extends ApiResource
 
 		// Try to delete the group
 		$conv_model			=	ES::model('Conversations');
+
+		// Only the people in this conversation can delete it
+		if (!$conv_model->hasAccess($conversion_id, $this->plugin->get('user')->id))
+		{
+			ApiError::raiseError(403, Text::_('PLG_API_EASYSOCIAL_INVALID_CONVERSATION_MESSAGE'));
+		}
+
 		$conv_model->delete($conversion_id, $this->plugin->get('user')->id);
 		$result->message	=	Text::_('PLG_API_EASYSOCIAL_CONVERSATION_DELETED_MESSAGE');
 

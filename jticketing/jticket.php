@@ -8,6 +8,9 @@
  */
 defined('_JEXEC') or die( 'Restricted access');
 
+use Joomla\CMS\Plugin\PluginHelper;
+use Joomla\Registry\Registry;
+
 /**
  * Base Class for api plugin
  *
@@ -62,5 +65,90 @@ class PlgAPIJticket extends ApiPlugin
 		}
 
 		ApiResource::addIncludePath(dirname(__FILE__) . '/jticket');
+	}
+
+	/**
+	 * Is the logged in user allowed to see the data of every event?
+	 * True for JTicketing managers and for the users selected in the plugin option "users_allow_access_app".
+	 *
+	 * @return  boolean
+	 *
+	 * @since   1.7.3
+	 */
+	public function canAccessAllEvents()
+	{
+		$user = $this->get('user');
+
+		if (empty($user->id))
+		{
+			return false;
+		}
+
+		if ($user->authorise('core.admin') || $user->authorise('core.manage', 'com_jticketing'))
+		{
+			return true;
+		}
+
+		$plugin = PluginHelper::getPlugin('api', 'jticket');
+
+		if (empty($plugin->params))
+		{
+			return false;
+		}
+
+		$params  = new Registry($plugin->params);
+		$allowed = array_map('intval', (array) $params->get('users_allow_access_app'));
+
+		return in_array((int) $user->id, $allowed, true);
+	}
+
+	/**
+	 * Is the logged in user allowed to see attendees of this event and to check them in?
+	 *
+	 * @param   integer  $eventid  event id
+	 *
+	 * @return  boolean
+	 *
+	 * @since   1.7.3
+	 */
+	public function canAccessEvent($eventid)
+	{
+		$user = $this->get('user');
+
+		if (empty($user->id) || empty($eventid))
+		{
+			return false;
+		}
+
+		if ($this->canAccessAllEvents())
+		{
+			return true;
+		}
+
+		$helper = new jticketingmainhelper;
+
+		return (int) $helper->getEventCreator((int) $eventid) === (int) $user->id;
+	}
+
+	/**
+	 * User id whose events, sales and payouts can be read in this request.
+	 * Only those who can see every event may ask for another user, all others always get their own id.
+	 *
+	 * @param   integer  $requested  user id sent in the request
+	 *
+	 * @return  integer
+	 *
+	 * @since   1.7.3
+	 */
+	public function getAllowedUserId($requested)
+	{
+		$user = $this->get('user');
+
+		if (empty($user->id))
+		{
+			return 0;
+		}
+
+		return ($requested && $this->canAccessAllEvents()) ? (int) $requested : (int) $user->id;
 	}
 }

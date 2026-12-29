@@ -72,12 +72,13 @@ class EasysocialApiResourceRequest extends ApiResource
 		$type		= $app->input->get('type', 'group', 'STRING');
 
 		$data = array();
+		$req_val = strtolower($req_val);
 		$req_val = ($req_val == 'cancel')?'reject':$req_val;
 
 		$user = FD::user($other_user_id);
 		$res  = new stdClass;
 
-		if (!$clusterId || !$other_user_id)
+		if (!$clusterId || !$other_user_id || !in_array($type, array('group', 'page', 'event')))
 		{
 			$res->success = 0;
 			$res->message = Text::_('PLG_API_EASYSOCIAL_INSUFFICIENT_INPUTS_MESSAGE');
@@ -88,7 +89,21 @@ class EasysocialApiResourceRequest extends ApiResource
 		{
 			$group = FD::$type($clusterId);
 
-			if ($group->isClient("administrator") != $log_user && ($req_val != 'withdraw') && ($req_val != 'reject'))
+			$isAdmin = $group->isAdmin($log_user->id) || $group->isOwner($log_user->id) || FD::user($log_user->id)->isSiteAdmin();
+
+			if ($type == 'event')
+			{
+				// For events target_user is the guest id, the guest is checked again below
+				$allowed = $isAdmin || $req_val == 'withdraw' || $req_val == 'reject';
+			}
+			else
+			{
+				// A member can only cancel the own request or leave, all other actions are for the admins
+				$ownRequest = ($other_user_id == $log_user->id) && ($req_val == 'withdraw' || $req_val == 'reject');
+				$allowed    = ($isAdmin || $ownRequest) && !($req_val != 'approve' && $group->isOwner($other_user_id));
+			}
+
+			if (!$group->id || !$allowed)
 			{
 				$res->success = 0;
 				$res->message = Text::_('PLG_API_EASYSOCIAL_UNAUTHORISED_USER_MESSAGE');
@@ -151,7 +166,7 @@ class EasysocialApiResourceRequest extends ApiResource
 				$myGuest = $event->getGuest();
 				$res->success = 0;
 
-				if (!$state || empty($guest->id))
+				if (!$state || empty($guest->id) || $guest->cluster_id != $clusterId)
 				{
 					$res->message = Text::_('COM_EASYSOCIAL_EVENTS_INVALID_GUEST_ID');
 				}
@@ -159,7 +174,7 @@ class EasysocialApiResourceRequest extends ApiResource
 				{
 					$res->message = Text::_('COM_EASYSOCIAL_EVENTS_INVALID_EVENT_ID');
 				}
-				elseif ($myGuest->isClient("administrator") && $guest->isPending())
+				elseif ($myGuest->isAdmin() && $guest->isPending())
 				{
 					switch ($req_val)
 					{

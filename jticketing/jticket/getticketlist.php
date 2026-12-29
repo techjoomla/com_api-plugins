@@ -36,9 +36,16 @@ class JticketApiResourceGetticketlist extends ApiResource
 		$input     = Factory::getApplication()->input;
 		$lang->load($extension, $base_dir);
 		$eventid              = $input->get('eventid', '0', 'INT');
-		$var['attendtype']    = $input->get('attendtype', 'all', 'STRING');
+		$var['attendtype']    = $input->get('attendtype', 'all', 'CMD');
 		$var['tickettypeid']  = $input->get('tickettypeid', '0', 'INT');
-		$search = $input->get('search', '', 'STRING');
+		$search = Factory::getDbo()->escape($input->get('search', '', 'STRING'));
+
+		// Only the event owner, the selected app users and JTicketing managers can see the attendees
+		if (!$this->plugin->canAccessEvent($eventid))
+		{
+			ApiError::raiseError(403, Text::_('JERROR_ALERTNOAUTHOR'));
+		}
+
 		$jticketingmainhelper = new jticketingmainhelper;
 		$results              = $jticketingmainhelper->GetOrderitemsAPI($eventid, $var);
 

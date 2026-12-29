@@ -233,6 +233,7 @@ class EasysocialApiResourceGroup_Members extends ApiResource
 
 		// Response object
 		$res = new stdClass;
+		$res->result = new stdClass;
 
 		// Get the user's access as we want to limit the number of groups they can join
 		$user		=	FD::user($log_user);
@@ -260,6 +261,12 @@ class EasysocialApiResourceGroup_Members extends ApiResource
 
 			if (!$cluster->isMember($log_user))
 			{
+				// Invite only groups and pages can be joined only after an invitation
+				if ($cluster->type == 3 && !$cluster->isInvited($log_user) && !$user->isSiteAdmin())
+				{
+					ApiError::raiseError(403, Text::_('JERROR_ALERTNOAUTHOR'));
+				}
+
 				// Create a member record for the group
 				if ($cluster->type == 3)
 				{

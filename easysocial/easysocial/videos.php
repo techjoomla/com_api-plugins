@@ -174,11 +174,29 @@ class EasysocialApiResourceVideos extends ApiResource
 		// Get the callback url
 		$callback = $app->input->get('return', '', 'default');
 
+		$rules = array(
+			'featured' => 'canFeature', 'unfeatured' => 'canUnfeature', 'delete' => 'canDelete',
+			'edit' => 'canEdit', 'update' => 'canEdit'
+		);
+
+		// Use the same permission rules as the video pages of EasySocial
+		if (isset($rules[$action]))
+		{
+			$rule = $rules[$action];
+
+			if (!$table->id || !$video->$rule())
+			{
+				ApiError::raiseError(403, Text::_('JERROR_ALERTNOAUTHOR'));
+			}
+		}
+
+		$res->result = new stdClass;
+
 		if ($action == "featured")
 		{
 			$res->result->state = $video->setFeatured();
 			$res->result->success = true;
-			$res->result->message = ($result->state) ? (Text::_('PLG_API_EASYSOCIAL_VIDEO_FEATURED_SUCCESS')) :
+			$res->result->message = ($res->result->state) ? (Text::_('PLG_API_EASYSOCIAL_VIDEO_FEATURED_SUCCESS')) :
 			Text::_('PLG_API_EASYSOCIAL_VIDEO_FEATURED_FAIL');
 
 			return $res;
@@ -187,7 +205,7 @@ class EasysocialApiResourceVideos extends ApiResource
 		{
 			$res->result->state = $video->removeFeatured();
 			$res->result->success = true;
-			$res->result->message = ($result->state) ? (Text::_('PLG_API_EASYSOCIAL_VIDEO_UNFEATURED_SUCCESS')) :
+			$res->result->message = ($res->result->state) ? (Text::_('PLG_API_EASYSOCIAL_VIDEO_UNFEATURED_SUCCESS')) :
 			Text::_('PLG_API_EASYSOCIAL_VIDEO_UNFEATURED_FAIL');
 
 			return $res;
@@ -216,7 +234,7 @@ class EasysocialApiResourceVideos extends ApiResource
 
 			// Save the video
 			$post['category_id'] = $app->input->get('category_id', 0, 'INT');
-			$post['uid'] = $app->input->get('uid', 0, 'INT');
+			$post['uid'] = $table->uid;
 			$post['title'] = $app->input->get('title', '', 'STRING');
 			$post['description'] = $app->input->get('description', '', 'STRING');
 			$post['link'] = $app->input->get('path', '', 'STRING');

@@ -52,6 +52,13 @@ class JticketApiResourceCheckin extends ApiResource
 		$input              = Factory::getApplication()->input;
 		$ticketidstr_arr        = $input->get('ticketid', array(), 'ARRAY');
 		$eventid            = $input->get('eventid', '0', 'INT');
+
+		// Only the event owner, the selected app users and JTicketing managers can check in attendees
+		if (!$this->plugin->canAccessEvent($eventid))
+		{
+			ApiError::raiseError(403, Text::_('JERROR_ALERTNOAUTHOR'));
+		}
+
 		$eventintegrationid = $jticketingmainhelper->getEventrefid($eventid);
 		$obj   = new stdClass;
 		$result_arr = array();
@@ -70,7 +77,7 @@ class JticketApiResourceCheckin extends ApiResource
 
 			$ticketidarr      = explode('-', $ticketidstr);
 			$oid              = $ticketidarr[0];
-			$orderitemsid     = $ticketidarr[1];
+			$orderitemsid     = isset($ticketidarr[1]) ? $ticketidarr[1] : 0;
 
 			// Vishal -adjustment for random change in ticket id
 			if (count($ticketidarr) > 2)
@@ -78,6 +85,10 @@ class JticketApiResourceCheckin extends ApiResource
 				$oid              = $ticketidarr[1];
 				$orderitemsid     = $ticketidarr[2];
 			}
+
+			// The helper puts these ids in its query as they are
+			$oid              = (int) $oid;
+			$orderitemsid     = (int) $orderitemsid;
 
 			$result           = $jticketingmainhelper->GetActualTicketidAPI($oid, $orderitemsid, '');
 			$originalticketid = Text::_("TICKET_PREFIX") . $ticketidstr;

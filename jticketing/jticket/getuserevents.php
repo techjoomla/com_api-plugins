@@ -12,8 +12,6 @@ defined('_JEXEC') or die;
 use Joomla\CMS\Component\ComponentHelper;
 use Joomla\CMS\Factory;
 use Joomla\CMS\Language\Text;
-use Joomla\CMS\Plugin\PluginHelper;
-use Joomla\Registry\Registry;
 use Joomla\CMS\Uri\Uri;
 
 /**
@@ -42,8 +40,15 @@ class JticketApiResourceGetuserevents extends ApiResource
 		$base_dir  = JPATH_SITE;
 		$lang->load($extension, $base_dir);
 
-		$search = $input->get('search', '', 'STRING');				
-		$userid = $input->get('userid', '', 'INT');
+		// The JTicketing helpers put this text in their queries as it is
+		$search = Factory::getDbo()->escape($input->get('search', '', 'STRING'));
+
+		// Never trust the user id of the request, others can only read their own data
+		$requested = $input->get('userid', 0, 'INT');
+		$userid    = $this->plugin->getAllowedUserId($requested);
+
+		// Show everything only when no other user was asked for
+		$showAll   = $this->plugin->canAccessAllEvents() && (!$requested || $requested == $this->plugin->get('user')->id);
 		
 		$obj_merged = array();
 
@@ -51,6 +56,7 @@ class JticketApiResourceGetuserevents extends ApiResource
 
 		if (empty($userid))
 		{
+			$obj = new stdClass;
 			$obj->success = 0;
 			$obj->message = Text::_("COM_JTICKETING_INVALID_USER");
 			$this->plugin->setResponse($obj);
@@ -59,18 +65,8 @@ class JticketApiResourceGetuserevents extends ApiResource
 		}
 
 		$jticketingmainhelper = new jticketingmainhelper;
-		$plugin = PluginHelper::getPlugin('api', 'jticket');
-
-		// Check if plugin is enabled
-		if ($plugin)
-		{
-			// Get plugin params
-			$pluginParams = new Registry($plugin->params);
-			$users_allow_access_app = $pluginParams->get('users_allow_access_app');
-		}
-
 		// If user is in allowed user to access APP show all events to that user
-		if (is_array($users_allow_access_app) and in_array($userid, $users_allow_access_app))
+		if ($showAll)
 		{
 			$eventdatapaid        = $jticketingmainhelper->GetUserEventsAPI();
 		}

@@ -108,11 +108,17 @@ class EasysocialApiResourceGcm extends ApiResource
 	{
 // DB Create steps
 		$db			=	FD::db();
-		$query1		=	"SELECT id  FROM #__acpush_users WHERE device_id LIKE '%" . $dev_id . "%'";
+		$query1		=	"SELECT id  FROM #__acpush_users WHERE device_id = " . $db->quote($dev_id);
 		$db->setQuery($query1);
 		$db->query();
 		$id			=	$db->loadResult();
-		$query_a	=	"UPDATE #__acpush_users SET active = " . $val . " WHERE id = " . $id;
+
+		if (!$id)
+		{
+			return false;
+		}
+
+		$query_a	=	"UPDATE #__acpush_users SET active = " . (int) $val . " WHERE id = " . (int) $id;
 		$db->setQuery($query_a);
 
 		return $val	=	$db->query();
@@ -158,7 +164,8 @@ class EasysocialApiResourceGcm extends ApiResource
 			$checkval	=	$db->getQuery(true);
 			$checkval->select($db->quoteName('id'));
 			$checkval->from($db->quoteName('#__acpush_users'));
-			$checkval->where("device_id LIKE '%" . $reg_id . "%' AND type = " . "'" . $type . "'");
+			$checkval->where($db->quoteName('device_id') . ' = ' . $db->quote($reg_id));
+			$checkval->where($db->quoteName('type') . ' = ' . $db->quote($type));
 			$db->setQuery($checkval);
 			$ids_dev	=	$db->loadResult();
 
@@ -213,7 +220,7 @@ class EasysocialApiResourceGcm extends ApiResource
 		$query	=	$db->getQuery(true);
 
 // Delete all custom keys for user 1001.
-			$conditions	=	" " . $db->quoteName('device_id') . " LIKE '%" . $reg_id . "%' ";
+			$conditions	=	$db->quoteName('device_id') . ' = ' . $db->quote($reg_id);
 			$query->delete($db->quoteName('#__acpush_users'));
 			$query->where($conditions);
 			$db->setQuery($query);

@@ -46,6 +46,54 @@ class EasyblogApiResourceBlog extends ApiResource
 	}
 
 	/**
+	 * Can the logged in user do this with the given post?
+	 *
+	 * @param   integer  $owner  user id of the author of the post, 0 for a new post
+	 * @param   string   $rule   EasyBlog permission needed for the own posts, add_entry or delete_entry
+	 *
+	 * @return  boolean
+	 */
+	private function isAllowed($owner, $rule)
+	{
+		$user = $this->plugin->get('user');
+
+		if (empty($user->id))
+		{
+			return false;
+		}
+
+		$rules = EB::acl()->rules;
+
+		// Admins and moderators can manage the posts of everybody
+		if ($user->authorise('core.admin') || !empty($rules->moderate_entry))
+		{
+			return true;
+		}
+
+		return !empty($rules->$rule) && (!$owner || $owner == $user->id);
+	}
+
+	/**
+	 * Users who are not allowed to publish can only save the post for approval
+	 *
+	 * @param   integer  $published  state asked by the user
+	 *
+	 * @return  integer
+	 */
+	private function getAllowedState($published)
+	{
+		$rules = EB::acl()->rules;
+
+		// 0 = unpublished, 3 = draft, 4 = waiting for approval, everything else gets visible on the site
+		if (in_array((int) $published, array(0, 3, 4)) || !empty($rules->publish_entry) || $this->plugin->get('user')->authorise('core.admin'))
+		{
+			return (int) $published;
+		}
+
+		return defined('EASYBLOG_POST_PENDING') ? EASYBLOG_POST_PENDING : 0;
+	}
+
+	/**
 	 * Function to delete blog
 	 *
 	 * @return mixed
@@ -74,6 +122,17 @@ class EasyblogApiResourceBlog extends ApiResource
 		// If no id given, create a new post.
 		$post = EB::post($uid);
 
+		// When a post is edited, check its real author
+		$owner = $uid ? (int) $post->created_by : $log_user;
+
+		if (($uid && !$post->id) || !$this->isAllowed($uid ? $owner : 0, 'add_entry'))
+		{
+			ApiError::raiseError(403, Text::_('JERROR_ALERTNOAUTHOR'));
+		}
+
+		// The post is already loaded, do not let the request point to another one
+		unset($data['id'], $data['uid']);
+
 		// If there's no id provided, we will need to create the initial revision for the post.
 		if (! $uid)
 		{
@@ -92,8 +151,10 @@ class EasyblogApiResourceBlog extends ApiResource
 		$data['content'] = urldecode($input->get('content', '', 'raw'));
 
 		$data['document'] = null;
-		$data['published'] = $input->get('published', 1, 'INT');
-		$data['created_by'] = $log_user;
+		$data['published'] = $this->getAllowedState($input->get('published', 1, 'INT'));
+
+		// The author does not change when an admin edits the post
+		$data['created_by'] = $owner;
 		$data['doctype'] = 'legacy';
 
 		$post->bind($data, array());
@@ -195,6 +256,7 @@ class EasyblogApiResourceBlog extends ApiResource
 		$id = $app->input->get('id', 0, 'INT');
 		$blog = EasyBlogHelper::table('Blog', 'Table');
 		$blog->load($id);
+		$res = new stdClass;
 
 		if (! $blog->id || ! $id)
 		{
@@ -205,8 +267,13 @@ class EasyblogApiResourceBlog extends ApiResource
 		}
 		else
 		{
+			if (!$this->isAllowed((int) $blog->created_by, 'delete_entry'))
+			{
+				ApiError::raiseError(403, Text::_('JERROR_ALERTNOAUTHOR'));
+			}
+
 			$val = $blog->delete($id);
-			$re->status = $val;
+			$res->status = $val;
 			$res->message = Text::_('PLG_API_EASYBLOG_DELETE_MESSAGE');
 
 			return $res;

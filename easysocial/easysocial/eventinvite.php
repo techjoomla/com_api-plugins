@@ -75,6 +75,12 @@ class EasysocialApiResourceEventinvite extends ApiResource
 			return $result;
 		}
 
+		// Only the guests and the admins of the event can invite others
+		if (!$guest->isGuest() && !$event->isAdmin($log_user->id) && !$user->isSiteAdmin())
+		{
+			ApiError::raiseError(403, Text::_('JERROR_ALERTNOAUTHOR'));
+		}
+
 		if ($event_id)
 		{
 			$not_invi = array();

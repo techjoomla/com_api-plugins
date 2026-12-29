@@ -337,7 +337,7 @@ class EasysocialApiResourceGroup extends ApiResource
 				ApiError::raiseError(400, Text::_("COM_EASYSOCIAL_GROUPS_INVALID_GROUP_ID"));
 			}
 
-			if (!$group->isOwner() && !$group->isClient("administrator") && !$user->isSiteAdmin())
+			if (!$group->isOwner() && !$group->isAdmin() && !$user->isSiteAdmin())
 			{
 				ApiError::raiseError(400, Text::_("COM_EASYSOCIAL_GROUPS_NO_ACCESS"));
 			}

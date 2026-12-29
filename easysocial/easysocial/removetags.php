@@ -61,6 +61,12 @@ class EasysocialApiResourceRemoveTags extends ApiResource
 
 		$video	=	ES::video($table->uid, $table->type, $table);
 
+		// Only the video owner, the tagged user, the one who added the tag and the site admins can delete it
+		if (!$tag->id || !$table->id || $tag->target_type != SOCIAL_TYPE_VIDEO || !$video->canRemoveTag($tag))
+		{
+			ApiError::raiseError(403, Text::_('COM_EASYSOCIAL_VIDEOS_NOT_ALLOWED_TO_REMOVE_TAGS'));
+		}
+
 		// Delete the tag
 		$tag->delete();
 		$video			=	ES::video();

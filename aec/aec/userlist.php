@@ -8,6 +8,7 @@
 
 defined('_JEXEC') or die;
 use Joomla\CMS\Factory;
+use Joomla\CMS\Language\Text;
 
 
 
@@ -15,20 +16,51 @@ class AecApiResourceUserlist extends ApiResource
 {
 	public function get()
 	{
-		$limitstart = Factory::getApplication()->input->get('limitstart',0);
-		$limit = Factory::getApplication()->input->get('limit',20);	
-        $userid = Factory::getApplication()->input->get('id',0);	 
-		$name = Factory::getApplication()->input->get('name','');			
-		$username = Factory::getApplication()->input->get('username','');
-		$email = Factory::getApplication()->input->get('email','');
-		$plan_status = Factory::getApplication()->input->get('plan_status','');	
-        $ordering = Factory::getApplication()->input->get('ordering','registerDate');	 
-		$orderingdir = Factory::getApplication()->input->get('orderingdir','ASC');			
+		$input = Factory::getApplication()->input;
+		$limitstart = $input->getInt('limitstart', 0);
+		$limit = $input->getInt('limit', 20);	
+        $userid = $input->getInt('id', 0);	 
+
+		// Only admins can list the subscriptions of all users, others get only their own
+		$user = $this->plugin->get('user');
+
+		if (!$user->authorise('core.admin') && !$user->authorise('core.manage', 'com_acctexp'))
+		{
+			$userid = (int) $user->id;
+
+			if (!$userid)
+			{
+				ApiError::raiseError(403, Text::_('JERROR_ALERTNOAUTHOR'));
+			}
+		}
+
+		$name = $input->getString('name', '');			
+		$username = $input->getString('username', '');
+		$email = $input->getString('email', '');
+		$plan_status = $input->getString('plan_status', '');	
+        $ordering = $input->getString('ordering', 'registerDate');	 
+		$orderingdir = $input->getString('orderingdir', 'ASC');			
 			
+
+		// Only known columns can be used for sorting
+		$columns = array(
+			'id' => 'b.id', 'userid' => 'a.userid', 'name' => 'b.name', 'username' => 'b.username', 'email' => 'b.email',
+			'registerdate' => 'b.registerDate', 'status' => 'a.status', 'type' => 'a.type', 'plan' => 'a.plan',
+			'plan_name' => 'c.name', 'signup_date' => 'a.signup_date', 'expiration' => 'a.expiration',
+			'lastpay_date' => 'a.lastpay_date', 'cancel_date' => 'a.cancel_date', 'eot_date' => 'a.eot_date'
+		);
+		$ordering = strtolower(preg_replace('/^[abc]\./i', '', trim($ordering)));
+		$ordering = isset($columns[$ordering]) ? $columns[$ordering] : 'b.registerDate';
+		$orderingdir = (strtoupper(trim($orderingdir)) == 'DESC') ? 'DESC' : 'ASC';
 
 		$db = Factory::getDbo();
 		//total active users		
 		$query = "SELECT count(*) FROM #__acctexp_subscr AS a INNER JOIN #__users AS b ON a.userid = b.id ";
+
+		if ($userid)
+		{
+			$query .= " WHERE b.id = " . (int) $userid;
+		}
         /*if($plan_status != '')
 		{
          $query .="WHERE a.status = '{$plan_status}'";
@@ -51,20 +83,20 @@ class AecApiResourceUserlist extends ApiResource
 		if ($name)
 		{
 
-			$where[] = " b.name LIKE '%{$name}%' ";
+			$where[] = " b.name LIKE " . $db->quote('%' . $db->escape($name, true) . '%', false);
 		}
 		if ($username !='' )
 		{
-			$where[] = " b.username LIKE '%{$username}%' ";
+			$where[] = " b.username LIKE " . $db->quote('%' . $db->escape($username, true) . '%', false);
 		}
 		if ($email)
 		{
-			$where[] = "b.email = '{$email}'";
+			$where[] = "b.email = " . $db->quote($email);
 		}	
 	
 		if($plan_status != '')
 		{
-           $where[] = "a.status = '{$plan_status}'";
+           $where[] = "a.status = " . $db->quote($plan_status);
 		}
 		
 		$where 		= count( $where ) ? ' WHERE ' . implode( ' AND ', $where ) : '' ;		

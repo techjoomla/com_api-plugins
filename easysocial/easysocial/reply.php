@@ -121,6 +121,14 @@ class EasysocialApiResourceReply extends ApiResource
 				// Create discussion details as per request
 				$discussion			=	FD::table('Discussion');
 				$discussion->load($discussId);
+
+				// The membership was checked for this group, so the discussion must belong to it
+				if ($discussion->uid != $group_id || $discussion->type != 'group')
+				{
+					ApiError::raiseError(403, Text::_('COM_ES_GROUPS_PRIVATE_GROUP_INFO'));
+				}
+
+				$res->result		=	new stdClass;
 				$data_node[]		=	$discussion;
 				$res->result->discussion	=	$mapp->mapItem($data_node, 'discussion', $this->plugin->get('user')->id);
 			}
@@ -175,6 +183,15 @@ class EasysocialApiResourceReply extends ApiResource
 
 		// Get the group
 		$group				=	FD::group($groupId);
+
+		// Only the members can reply, and only in a discussion of this group
+		if (!$discussion->id || $discussion->type != 'group' || $discussion->uid != $groupId
+			|| (!$group->isMember($log_user) && !$my->isSiteAdmin()))
+		{
+			ApiError::raiseError(403, Text::_('COM_ES_GROUPS_PRIVATE_GROUP_INFO'));
+		}
+
+		$res->result		=	new stdClass;
 		$reply 				=	FD::table('Discussion');
 		$reply->uid 		=	$discussion->uid;
 		$reply->type 		=	$discussion->type;

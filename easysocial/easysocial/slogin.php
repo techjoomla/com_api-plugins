@@ -18,6 +18,7 @@ use Joomla\CMS\User\User;
 use Joomla\CMS\Session\Session;
 use Joomla\CMS\Filesystem\File;
 use Joomla\CMS\Component\ComponentHelper;
+use Joomla\CMS\User\UserHelper;
 
 
 BaseDatabaseModel::addIncludePath(JPATH_SITE . 'components/com_api/models');
@@ -190,7 +191,7 @@ class EasysocialApiResourceSlogin extends ApiResource
 
 		$query->select('u.id');
 		$query->from('#__users AS u');
-		$query->where(" u.email =" . "'" . $email . "'");
+		$query->where('u.email = ' . $db->quote($email));
 		$db->setQuery($query);
 
 		return $user_id = $db->loadResult();

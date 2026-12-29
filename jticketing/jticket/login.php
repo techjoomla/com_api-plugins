@@ -14,6 +14,7 @@ use Joomla\CMS\Factory;
 use Joomla\CMS\Language\Text;
 use Joomla\CMS\User\User;
 use Joomla\CMS\Session\Session;
+use Joomla\CMS\Uri\Uri;
 
 BaseDatabaseModel::addIncludePath(JPATH_SITE . DS . 'components' . DS . 'com_api' . DS . 'models');
 require_once JPATH_SITE . DS . 'components' . DS . 'com_api' . DS . 'libraries' . DS . 'authentication' . DS . 'login.php';
@@ -162,7 +163,7 @@ class JticketApiResourceLogin extends ApiResource
 	public function getUserId($username)
 	{
 		$db    = Factory::getDbo();
-		$query = "SELECT u.id FROM #__users AS u WHERE u.username = '{$username}'";
+		$query = "SELECT u.id FROM #__users AS u WHERE u.username = " . $db->quote($username);
 		$db->setQuery($query);
 
 		return $id = $db->loadResult();

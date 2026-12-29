@@ -251,10 +251,21 @@ class ArticlesApiResourceArticle extends ApiResource
 			return $obj;
 		}
 
+		$user  = $this->plugin->get('user');
+		$catid = $app->input->get('catid', 0, 'INT');
+
 		if ($article_id)
 		{
 			$article = Table::getInstance('content');
-			$article->load($article_id);
+
+			if (!$article->load($article_id))
+			{
+				ApiError::raiseError(404, Text::_('JGLOBAL_RESOURCE_NOT_FOUND'));
+			}
+
+			$this->checkEditAccess($user, $article, $catid);
+			$old = clone $article;
+
 			$data = array(
 			'title' => $app->input->get('title', '', 'STRING'),
 			'alias' => $app->input->get('alias', '', 'STRING'),
@@ -275,10 +286,21 @@ class ArticlesApiResourceArticle extends ApiResource
 
 				return $obj;
 			}
+
+			// Without this permission Joomla keeps the current state and publishing dates
+			if (!$user->authorise('core.edit.state', 'com_content.article.' . $article_id))
+			{
+				$article->state = $old->state;
+				$article->publish_up = $old->publish_up;
+				$article->publish_down = $old->publish_down;
+			}
 		}
 		else
 		{
+			$this->checkCreateAccess($user, $catid);
+
 			$article = Table::getInstance('content');
+			$article->created_by = $user->id;
 			$article->title = $app->input->get('title', '', 'STRING');
 			$article->alias = $app->input->get('alias', '', 'STRING');
 			$article->introtext = $app->input->get('introtext', '', 'STRING');
@@ -288,6 +310,12 @@ class ArticlesApiResourceArticle extends ApiResource
 			$article->publish_up = $app->input->get('publish_up', '', 'STRING');
 			$article->publish_down = $app->input->get('publish_down', '', 'STRING');
 			$article->language = $app->input->get('language', '', 'STRING');
+
+			// Without this permission the new article stays unpublished
+			if (!$user->authorise('core.edit.state', 'com_content.category.' . $catid))
+			{
+				$article->state = 0;
+			}
 		}
 
 		// Check the data.
@@ -326,5 +354,58 @@ class ArticlesApiResourceArticle extends ApiResource
 		$obj->data = $result;
 
 		return $obj;
+	}
+
+	/**
+	 * Stop the request when the user may not edit the article
+	 *
+	 * @param   JUser    $user     User authenticated by com_api
+	 * @param   JTable   $article  Article as it is stored now
+	 * @param   integer  $catid    Requested category id
+	 *
+	 * @return  void
+	 *
+	 * @since  1.1
+	 */
+	private function checkEditAccess($user, $article, $catid)
+	{
+		$asset = 'com_content.article.' . $article->id;
+		$isOwn = $user->id && $article->created_by == $user->id;
+
+		if (!$user->authorise('core.edit', $asset) && !($isOwn && $user->authorise('core.edit.own', $asset)))
+		{
+			ApiError::raiseError(403, Text::_('JERROR_ALERTNOAUTHOR'));
+		}
+
+		// Moving an article to another category is the same as creating it there
+		if ($catid != $article->catid)
+		{
+			$this->checkCreateAccess($user, $catid);
+		}
+	}
+
+	/**
+	 * Stop the request when the user may not create articles in the category
+	 *
+	 * @param   JUser    $user   User authenticated by com_api
+	 * @param   integer  $catid  Category id
+	 *
+	 * @return  void
+	 *
+	 * @since  1.1
+	 */
+	private function checkCreateAccess($user, $catid)
+	{
+		$category = Table::getInstance('Category');
+
+		if (!$category->load($catid) || $category->extension != 'com_content')
+		{
+			ApiError::raiseError(400, 'Invalid category id');
+		}
+
+		if (!$user->authorise('core.create', 'com_content.category.' . $catid))
+		{
+			ApiError::raiseError(403, Text::_('JERROR_ALERTNOAUTHOR'));
+		}
 	}
 }
